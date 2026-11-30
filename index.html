@@ -122,6 +122,12 @@ input,select,textarea{font-family:inherit}
 .status-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;margin-top:5px}
 .status-dot.ok{background:var(--ok)}.status-dot.warn{background:var(--warn)}.status-dot.danger{background:var(--danger)}
 .loading{text-align:center;padding:32px;color:var(--fg3);font-size:14px}
+/* confetti */
+@keyframes confetti-fall{0%{transform:translateY(-10px) rotate(0deg);opacity:1}100%{transform:translateY(100vh) rotate(720deg);opacity:0}}
+.confetti-piece{position:fixed;width:10px;height:10px;border-radius:2px;pointer-events:none;z-index:9999;animation:confetti-fall linear forwards}
+/* success pulse */
+@keyframes success-pop{0%{transform:scale(.6);opacity:0}60%{transform:scale(1.15)}100%{transform:scale(1);opacity:1}}
+.success-screen.visible .success-icon{animation:success-pop .5s cubic-bezier(.34,1.56,.64,1) both}
 .type-btn{padding:8px 16px;border-radius:20px;border:1.5px solid var(--border);background:var(--surface2);color:var(--fg2);font-size:13px;font-weight:500;transition:all .15s}
 .type-btn:hover{border-color:var(--accent-dim)}
 .type-btn.selected{background:var(--accent-bg);border-color:var(--accent);color:var(--accent);font-weight:600}
@@ -152,6 +158,7 @@ input,select,textarea{font-family:inherit}
     <nav class="header-nav">
       <button class="nav-btn active" data-page="checkin">填報</button>
       <button class="nav-btn" data-page="coach">教練端</button>
+      <button id="theme-toggle-btn" aria-label="切換深色模式" style="width:36px;height:36px;border-radius:50%;border:1.5px solid var(--border);background:var(--surface2);color:var(--fg2);font-size:16px;display:flex;align-items:center;justify-content:center;transition:all .2s;cursor:pointer;" title="切換深色/淺色模式">🌙</button>
     </nav>
   </div>
 </header>
@@ -161,11 +168,11 @@ input,select,textarea{font-family:inherit}
 <!-- PAGE 1: 選手填報 -->
 <div class="page visible" id="page-checkin">
   <div class="success-screen" id="success-screen">
-    <div style="font-size:56px;margin-bottom:16px;">✅</div>
-    <div style="font-size:20px;font-weight:700;margin-bottom:8px;">回饋已送出！</div>
-    <div style="color:var(--fg2);font-size:14px;" id="success-msg">謝謝你的回饋，教練會看到你的狀態。</div>
-    <br>
-    <button class="submit-btn" style="max-width:220px;margin:16px auto 0;" id="fill-again-btn">再次填寫</button>
+    <div class="success-icon" style="font-size:72px;margin-bottom:16px;line-height:1;">🎉</div>
+    <div style="font-size:22px;font-weight:700;margin-bottom:10px;">回饋已送出！</div>
+    <div style="color:var(--fg2);font-size:14px;max-width:280px;margin:0 auto;line-height:1.6;" id="success-msg">謝謝你的回饋，教練會看到你的狀態。</div>
+    <div id="success-streak" style="margin-top:16px;"></div>
+    <button class="submit-btn" style="max-width:220px;margin:24px auto 0;display:block;" id="fill-again-btn">再次填寫</button>
   </div>
   <form id="checkin-form">
     <div class="card" style="margin-top:20px;">
@@ -451,6 +458,78 @@ let TEAM_ROSTER = (() => {
 
 // ── Firestore config sync ───────────────────────────────
 // 從 Firestore 讀取 credentials & roster（有 3s timeout 自動 fallback）
+// ── 深色模式切換 ───────────────────────────────────────
+(function() {
+  const btn = document.getElementById('theme-toggle-btn');
+  const root = document.documentElement;
+  function applyTheme(t) {
+    root.setAttribute('data-theme', t);
+    btn.textContent = t === 'dark' ? '☀️' : '🌙';
+    try { localStorage.setItem('cr-theme', t); } catch(e) {}
+  }
+  // 初始化：讀取儲存的主題，沒有就跟系統
+  let saved;
+  try { saved = localStorage.getItem('cr-theme'); } catch(e) {}
+  if (saved === 'dark' || saved === 'light') {
+    applyTheme(saved);
+  } else {
+    // 跟系統，但設定按鈕圖示
+    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    btn.textContent = prefersDark ? '☀️' : '🌙';
+  }
+  btn.addEventListener('click', () => {
+    const current = root.getAttribute('data-theme');
+    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    // 若目前是跟系統（沒有 data-theme），切換到相反
+    if (!current) { applyTheme(prefersDark ? 'light' : 'dark'); return; }
+    applyTheme(current === 'dark' ? 'light' : 'dark');
+  });
+})();
+
+// ── Confetti 動畫 ──────────────────────────────────────
+function launchConfetti() {
+  const colors = ['#2563EB','#22C55E','#F59E0B','#EF4444','#8B5CF6','#EC4899','#06B6D4'];
+  const count = 80;
+  for (let i = 0; i < count; i++) {
+    const el = document.createElement('div');
+    el.className = 'confetti-piece';
+    const color = colors[Math.floor(Math.random() * colors.length)];
+    const size = 6 + Math.random() * 8;
+    const left = Math.random() * 100;
+    const delay = Math.random() * 0.6;
+    const duration = 1.5 + Math.random() * 1.5;
+    const shape = Math.random() > 0.5 ? '50%' : '2px';
+    el.style.cssText = `left:${left}vw;top:-20px;width:${size}px;height:${size}px;background:${color};border-radius:${shape};animation-duration:${duration}s;animation-delay:${delay}s;`;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), (duration + delay + 0.2) * 1000);
+  }
+}
+
+// ── 記住上次填報 ────────────────────────────────────────
+function restoreLastCheckin() {
+  try {
+    const lastTeam = localStorage.getItem('cr-last-team');
+    const lastName = localStorage.getItem('cr-last-name');
+    if (lastTeam) {
+      const teamSel = document.getElementById('f-team-select');
+      if ([...teamSel.options].some(o => o.value === lastTeam)) {
+        teamSel.value = lastTeam;
+        teamSel.dispatchEvent(new Event('change'));
+        // 等 name select 渲染後再設定姓名
+        setTimeout(() => {
+          if (lastName) {
+            const nameSel = document.getElementById('f-name-select');
+            if ([...nameSel.options].some(o => o.value === lastName)) {
+              nameSel.value = lastName;
+              nameSel.dispatchEvent(new Event('change'));
+            }
+          }
+        }, 50);
+      }
+    }
+  } catch(e) {}
+}
+
 let configLoaded = false;
 async function loadRemoteConfig() {
   try {
@@ -488,6 +567,8 @@ async function loadRemoteConfig() {
   // 若選手填報頁面已有選取隊伍，更新名字下拉
   const teamSel = document.getElementById('team-sel');
   if (teamSel && teamSel.value) teamSel.dispatchEvent(new Event('change'));
+  // 恢復上次填報的隊伍/姓名
+  restoreLastCheckin();
 }
 
 function saveRoster() {
@@ -681,11 +762,15 @@ document.getElementById('checkin-form').addEventListener('submit', async e => {
   };
   try {
     await addDoc(collection(db, 'records'), record);
+    // 記住上次填報的隊伍和姓名
+    try { localStorage.setItem('cr-last-team', teamSel !== '__other__' ? teamSel : ''); } catch(e) {}
+    try { localStorage.setItem('cr-last-name', nameSel !== '__other__' ? nameSel : name); } catch(e) {}
     document.getElementById('checkin-form').style.display = 'none';
     document.getElementById('success-screen').classList.add('visible');
     document.getElementById('success-msg').textContent = scales.fatigue >= 8
       ? `${trainingTypeValue} ${durationVal}分鐘，疲勞感 ${scales.fatigue}/10，教練會特別留意你的狀態。`
       : `${trainingTypeValue} ${durationVal}分鐘，疲勞感 ${scales.fatigue}/10，繼續保持！`;
+    launchConfetti();
   } catch (err) {
     console.error(err); alert('送出失敗：' + err.message);
     btn.disabled = false; btn.textContent = '送出回饋 →';
@@ -702,6 +787,7 @@ document.getElementById('fill-again-btn').addEventListener('click', () => {
   document.getElementById('f-training-type-other').style.display = 'none';
   document.getElementById('f-team').style.display = 'none';
   document.getElementById('f-name').style.display = 'none';
+  restoreLastCheckin();
   document.getElementById('f-name').value = '';
   updateRoster();
   bodyParts.clear(); selectedTrainingType = null; scales.completion = scales.fatigue = scales.sleep = null;
