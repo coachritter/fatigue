@@ -356,6 +356,7 @@ input,select,textarea{font-family:inherit}
         <button class="tab-btn" data-tab="missing" id="missing-tab-btn" style="display:none;">📋 缺報名單</button>
         <button class="tab-btn" data-tab="admin-delete" id="admin-tab-btn" style="display:none;color:var(--danger);">🛡️ 刪除管理</button>
         <button class="tab-btn" data-tab="admin-roster" id="roster-tab-btn" style="display:none;">👥 名單管理</button>
+        <button class="tab-btn" data-tab="admin-pw" id="pw-tab-btn" style="display:none;">🔑 密碼管理</button>
         <button class="tab-btn" data-tab="athlete-profile" id="athlete-profile-tab-btn" style="display:none;">👤 選手詳情</button>
       </div>
       <div class="tab-pane visible" id="tab-today"><div id="today-content"><div class="loading">載入中...</div></div></div>
@@ -375,6 +376,9 @@ input,select,textarea{font-family:inherit}
       </div>
       <div class="tab-pane" id="tab-admin-roster">
         <div id="roster-content"></div>
+      </div>
+      <div class="tab-pane" id="tab-admin-pw">
+        <div id="pw-content"></div>
       </div>
       <div class="tab-pane" id="tab-athlete-profile">
         <div id="athlete-profile-content"></div>
@@ -402,7 +406,7 @@ input,select,textarea{font-family:inherit}
 <!-- Firebase SDK -->
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-import { getFirestore, collection, doc, getDocs, addDoc, deleteDoc, query, orderBy, limit } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import { getFirestore, collection, doc, getDocs, addDoc, deleteDoc, query, orderBy, limit, getDoc, setDoc } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 
 // ── Firebase config ─────────────────────────────────────
 const firebaseConfig = {
@@ -418,7 +422,8 @@ const db = getFirestore(app);
 
 // ── Auth constants ──────────────────────────────────────
 const ADMIN_PW = 'CoachRitter2025';
-const TEAM_CREDENTIALS = {
+// TEAM_CREDENTIALS 由 Firestore 覆寫；這是初始 fallback
+let TEAM_CREDENTIALS = {
   '至正國中男子籃球': 'ptjjjh168',
   '楊梅高中品勢': 'cr1985',
   '三民國中桌球': 'cr1985',
@@ -443,9 +448,63 @@ let TEAM_ROSTER = (() => {
   } catch(e) {}
   return JSON.parse(JSON.stringify(TEAM_ROSTER_DEFAULT));
 })();
-function saveRoster() {
-  try { localStorage.setItem('cr-roster', JSON.stringify(TEAM_ROSTER)); } catch(e) {}
+
+// ── Firestore config sync ───────────────────────────────
+// 從 Firestore 讀取 credentials & roster（有 3s timeout 自動 fallback）
+let configLoaded = false;
+async function loadRemoteConfig() {
+  try {
+    const timeout = new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 3000));
+    const [credSnap, rosterSnap] = await Promise.race([
+      Promise.all([
+        getDoc(doc(db, 'config', 'credentials')),
+        getDoc(doc(db, 'config', 'roster'))
+      ]),
+      timeout.then(() => { throw new Error('timeout'); })
+    ]);
+    if (credSnap.exists()) {
+      const data = credSnap.data();
+      if (data.teams && typeof data.teams === 'object') {
+        TEAM_CREDENTIALS = data.teams;
+      }
+    }
+    if (rosterSnap.exists()) {
+      const data = rosterSnap.data();
+      if (data.teams && typeof data.teams === 'object') {
+        // 合併：Firestore 為主，本地 fallback 補漏缺的隊伍
+        const merged = JSON.parse(JSON.stringify(TEAM_ROSTER_DEFAULT));
+        for (const [team, members] of Object.entries(data.teams)) {
+          merged[team] = members;
+        }
+        TEAM_ROSTER = merged;
+        try { localStorage.setItem('cr-roster', JSON.stringify(TEAM_ROSTER)); } catch(e) {}
+      }
+    }
+  } catch(e) {
+    // 網路不通或 timeout，繼續用本地 fallback，不影響功能
+    console.warn('[config] 使用本地 fallback：', e.message);
+  }
+  configLoaded = true;
+  // 若選手填報頁面已有選取隊伍，更新名字下拉
+  const teamSel = document.getElementById('team-sel');
+  if (teamSel && teamSel.value) teamSel.dispatchEvent(new Event('change'));
 }
+
+function saveRoster() {
+  // 寫本地
+  try { localStorage.setItem('cr-roster', JSON.stringify(TEAM_ROSTER)); } catch(e) {}
+  // 寫 Firestore（非同步，失敗不阻斷）
+  setDoc(doc(db, 'config', 'roster'), { teams: TEAM_ROSTER, updatedAt: Date.now() })
+    .catch(e => console.warn('[roster] Firestore 寫入失敗：', e.message));
+}
+
+async function saveCredentials() {
+  // 只寫 Firestore（admin 密碼不存本地）
+  await setDoc(doc(db, 'config', 'credentials'), { teams: TEAM_CREDENTIALS, updatedAt: Date.now() });
+}
+
+// 啟動時載入（不阻斷 UI）
+loadRemoteConfig();
 
 // ── State ───────────────────────────────────────────────
 let coachLoggedIn = false;
@@ -516,6 +575,7 @@ function enterDashboard() {
   document.getElementById('admin-mode-badge').style.display = isAdmin ? 'inline-flex' : 'none';
   document.getElementById('admin-tab-btn').style.display = isAdmin ? 'block' : 'none';
   document.getElementById('roster-tab-btn').style.display = isAdmin ? 'block' : 'none';
+  document.getElementById('pw-tab-btn').style.display = isAdmin ? 'block' : 'none';
   document.getElementById('missing-tab-btn').style.display = 'block';
   document.getElementById('csv-export-bar').style.display = 'flex';
   document.getElementById('team-name-label').textContent = isAdmin ? '（全隊總覽）' : activeTeam;
@@ -652,13 +712,15 @@ document.getElementById('fill-again-btn').addEventListener('click', () => {
 async function loadDashboard() {
   try {
     document.getElementById('today-content').innerHTML = '<div class="loading">載入中...</div>';
-    const q = query(collection(db, 'records'), orderBy('ts', 'desc'), limit(500));
-    const snap = await getDocs(q);
+    const timeoutMs = 10000;
+    const fetchPromise = getDocs(query(collection(db, 'records'), orderBy('ts', 'desc'), limit(500)));
+    const timeoutPromise = new Promise((_, rej) => setTimeout(() => rej(new Error('連線逾時（10秒），請確認 Firestore 安全規則已允許讀取 records 集合')), timeoutMs));
+    const snap = await Promise.race([fetchPromise, timeoutPromise]);
     allRecords = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     renderAll();
   } catch (e) {
-    console.error(e);
-    document.getElementById('today-content').innerHTML = `<div class="empty-state"><div class="icon">⚠️</div><p>載入失敗：${esc(e.message)}</p></div>`;
+    console.error('[loadDashboard]', e);
+    document.getElementById('today-content').innerHTML = `<div class="empty-state"><div class="icon">⚠️</div><p>載入失敗：${esc(e.message)}</p><p style="margin-top:8px;font-size:12px;color:var(--fg3)">請開啟 Chrome DevTools（F12）→ Console 查看詳細錯誤</p></div>`;
   }
 }
 
@@ -938,7 +1000,7 @@ function renderRosterPanel() {
   // header hint
   const hint = document.createElement('div');
   hint.style.cssText = 'font-size:13px;color:var(--fg2);margin-bottom:16px;';
-  hint.textContent = '變更即時儲存於此裝置（localStorage）。換裝置使用請重新設定。';
+  hint.textContent = '變更即時同步至雲端（Firestore），所有裝置共用同一份名單。';
   wrap.appendChild(hint);
 
   teams.forEach((team, ti) => {
@@ -1069,6 +1131,92 @@ function renderRosterPanel() {
 }
 
 document.getElementById('roster-tab-btn')?.addEventListener('click', renderRosterPanel);
+
+// ── Password management panel ────────────────────────────
+function renderPasswordPanel() {
+  if (!isAdmin) return;
+  const c = document.getElementById('pw-content');
+  if (!c) return;
+
+  const wrap = document.createElement('div');
+
+  // hint
+  const hint = document.createElement('div');
+  hint.style.cssText = 'font-size:13px;color:var(--fg2);margin-bottom:20px;padding:12px 16px;background:var(--accent-bg);border-radius:10px;border:1px solid color-mix(in srgb,var(--accent) 20%,transparent);';
+  hint.innerHTML = '🔒 密碼變更會即時同步到 Firestore，所有裝置下次登入即生效。<br><span style="color:var(--fg3);">管理員密碼固定，無法在此修改。</span>';
+  wrap.appendChild(hint);
+
+  // per-team password rows
+  Object.keys(TEAM_CREDENTIALS).forEach(team => {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.style.marginBottom = '12px';
+    card.style.padding = '16px 20px';
+
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;align-items:center;gap:12px;flex-wrap:wrap;';
+
+    const label = document.createElement('div');
+    label.style.cssText = 'font-size:14px;font-weight:600;min-width:160px;flex:1;';
+    label.textContent = '🏅 ' + team;
+
+    const pwInput = document.createElement('input');
+    pwInput.type = 'text';
+    pwInput.className = 'form-input';
+    pwInput.value = TEAM_CREDENTIALS[team] || '';
+    pwInput.placeholder = '新密碼';
+    pwInput.style.cssText = 'max-width:200px;padding:8px 12px;font-size:14px;';
+    pwInput.setAttribute('autocomplete', 'off');
+
+    const saveBtn = document.createElement('button');
+    saveBtn.style.cssText = 'padding:8px 18px;border-radius:10px;background:var(--accent);color:#fff;font-size:13px;font-weight:600;border:none;cursor:pointer;white-space:nowrap;';
+    saveBtn.textContent = '儲存';
+
+    const statusEl = document.createElement('span');
+    statusEl.style.cssText = 'font-size:13px;display:none;';
+
+    saveBtn.addEventListener('click', async () => {
+      const newPw = pwInput.value.trim();
+      if (!newPw) { pwInput.focus(); return; }
+      if (newPw.length < 4) {
+        statusEl.style.color = 'var(--danger)';
+        statusEl.textContent = '密碼至少 4 個字元';
+        statusEl.style.display = 'inline';
+        return;
+      }
+      saveBtn.disabled = true;
+      saveBtn.textContent = '儲存中…';
+      statusEl.style.display = 'none';
+      try {
+        TEAM_CREDENTIALS[team] = newPw;
+        await saveCredentials();
+        statusEl.style.color = 'var(--ok)';
+        statusEl.textContent = '✓ 已同步';
+        statusEl.style.display = 'inline';
+        setTimeout(() => { statusEl.style.display = 'none'; }, 3000);
+      } catch(e) {
+        statusEl.style.color = 'var(--danger)';
+        statusEl.textContent = '❌ 儲存失敗：' + e.message;
+        statusEl.style.display = 'inline';
+      }
+      saveBtn.disabled = false;
+      saveBtn.textContent = '儲存';
+    });
+    pwInput.addEventListener('keydown', e => { if (e.key === 'Enter') saveBtn.click(); });
+
+    row.appendChild(label);
+    row.appendChild(pwInput);
+    row.appendChild(saveBtn);
+    row.appendChild(statusEl);
+    card.appendChild(row);
+    wrap.appendChild(card);
+  });
+
+  c.innerHTML = '';
+  c.appendChild(wrap);
+}
+
+document.getElementById('pw-tab-btn')?.addEventListener('click', renderPasswordPanel);
 
 // ── CSV Export ───────────────────────────────────────────
 function exportCSV(range) {
