@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>運動員疲勞管理系統</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+:root{--max-w:900px;--bg:#F7F8FA;--surface:#fff;--surface2:#F0F2F6;--border:#E2E6ED;--fg:#1A1D23;--fg2:#4A5160;--fg3:#8891A4;--accent:#2563EB;--accent-bg:#EEF4FF;--accent-dim:#93B4F5;--ok:#16A34A;--ok-bg:#F0FDF4;--warn:#D97706;--warn-bg:#FFFBEB;--danger:#DC2626;--danger-bg:#FFF1F1;--f1:#22C55E;--f2:#4ADE80;--f3:#86EFAC;--f4:#FDE047;--f5:#FACC15;--f6:#FB923C;--f7:#F97316;--f8:#EF4444;--f9:#DC2626;--f10:#991B1B;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0F1117;--surface:#1A1D26;--surface2:#22263A;--border:#2D3348;--fg:#E8ECF4;--fg2:#9BA5BB;--fg3:#5A6378;--accent:#4B8EF8;--accent-bg:#0E1E3D;--accent-dim:#2D5BB5;--ok:#22C55E;--ok-bg:#0A2318;--warn:#FBBF24;--warn-bg:#251A05;--danger:#F87171;--danger-bg:#2D0D0D;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0F1117;--surface:#1A1D26;--surface2:#22263A;--border:#2D3348;--fg:#E8ECF4;--fg2:#9BA5BB;--fg3:#5A6378;--accent:#4B8EF8;--accent-bg:#0E1E3D;--accent-dim:#2D5BB5;--ok:#22C55E;--ok-bg:#0A2318;--warn:#FBBF24;--warn-bg:#251A05;--danger:#F87171;--danger-bg:#2D0D0D;color-scheme:dark}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+body{font-family:'Noto Sans TC',system-ui,sans-serif;background:var(--bg);color:var(--fg);font-size:15px;line-height:1.6;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0;min-height:100vh}
+button{cursor:pointer;font-family:inherit;border:none}
+input,select,textarea{font-family:inherit}
+#app{max-width:var(--max-w);margin:0 auto}
+.app-header{background:var(--surface);border-bottom:1px solid var(--border);padding:0 max(16px,env(safe-area-inset-left,0px));position:sticky;top:0;z-index:100}
+.header-inner{max-width:var(--max-w);margin:0 auto;display:flex;align-items:center;justify-content:space-between;gap:12px;height:56px}
+.logo{display:flex;align-items:center;gap:10px;font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:17px;color:var(--fg)}
+.logo-icon{width:32px;height:32px;background:var(--accent);border-radius:8px;display:grid;place-items:center;color:#fff;font-size:16px}
+.logo-sub{font-size:11px;font-weight:500;color:var(--fg3);letter-spacing:.04em}
+.header-nav{display:flex;gap:4px}
+.nav-btn{padding:6px 14px;border-radius:8px;font-size:13px;font-weight:500;color:var(--fg2);background:transparent;transition:background .15s,color .15s}
+.nav-btn:hover{background:var(--surface2);color:var(--fg)}
+.nav-btn.active{background:var(--accent-bg);color:var(--accent)}
+.page{display:none;padding:24px 0 48px}
+.page.visible{display:block}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:24px}
+.card+.card{margin-top:16px}
+.card-title{font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:15px;color:var(--fg);margin-bottom:16px;display:flex;align-items:center;gap:8px}
+.form-group{margin-bottom:20px}
+.form-label{display:block;font-size:13px;font-weight:600;color:var(--fg2);margin-bottom:8px;letter-spacing:.02em}
+.form-label .required{color:var(--danger);margin-left:2px}
+.form-input{width:100%;padding:10px 14px;border:1.5px solid var(--border);border-radius:10px;background:var(--bg);color:var(--fg);font-size:14px;transition:border-color .15s;outline:none}
+.form-input:focus{border-color:var(--accent)}
+.form-select{width:100%;padding:10px 14px;border:1.5px solid var(--border);border-radius:10px;background:var(--bg);color:var(--fg);font-size:14px;outline:none;appearance:none;-webkit-appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%238891A4' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:36px;transition:border-color .15s}
+.form-select:focus{border-color:var(--accent)}
+.scale-wrap{display:flex;flex-direction:column;gap:8px}
+.scale-row{display:flex;gap:6px;flex-wrap:wrap}
+.scale-btn{width:44px;height:44px;border-radius:10px;border:2px solid var(--border);background:var(--surface2);color:var(--fg2);font-size:14px;font-weight:600;transition:all .15s;flex-shrink:0}
+.scale-btn:hover{border-color:var(--accent-dim)}
+.scale-btn.selected{border-color:transparent;color:#fff}
+.scale-btn[data-v="1"].selected{background:var(--f1)}
+.scale-btn[data-v="2"].selected{background:var(--f2)}
+.scale-btn[data-v="3"].selected{background:var(--f3);color:#333}
+.scale-btn[data-v="4"].selected{background:var(--f4);color:#333}
+.scale-btn[data-v="5"].selected{background:var(--f5);color:#333}
+.scale-btn[data-v="6"].selected{background:var(--f6)}
+.scale-btn[data-v="7"].selected{background:var(--f7)}
+.scale-btn[data-v="8"].selected{background:var(--f8)}
+.scale-btn[data-v="9"].selected{background:var(--f9)}
+.scale-btn[data-v="10"].selected{background:var(--f10)}
+.scale-labels{display:flex;justify-content:space-between;font-size:11px;color:var(--fg3);padding:0 2px}
+.body-map{display:flex;flex-wrap:wrap;gap:8px}
+.body-chip{padding:6px 14px;border-radius:20px;border:1.5px solid var(--border);background:var(--surface2);color:var(--fg2);font-size:13px;font-weight:500;cursor:pointer;transition:all .15s;user-select:none}
+.body-chip.selected{background:var(--warn-bg);border-color:var(--warn);color:var(--warn)}
+.submit-btn{width:100%;padding:14px;border-radius:12px;background:var(--accent);color:#fff;font-size:15px;font-weight:600;letter-spacing:.02em;transition:opacity .15s,transform .1s}
+.submit-btn:hover{opacity:.9}
+.submit-btn:active{transform:scale(.98)}
+.submit-btn:disabled{opacity:.5;cursor:not-allowed}
+.success-screen{display:none;text-align:center;padding:48px 24px}
+.success-screen.visible{display:block}
+.stats-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px}
+.stat-tile{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:18px 16px}
+.stat-label{font-size:11px;color:var(--fg3);font-weight:600;letter-spacing:.05em;text-transform:uppercase;margin-bottom:6px}
+.stat-value{font-family:'Space Grotesk',sans-serif;font-size:28px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1}
+.stat-value.ok{color:var(--ok)}.stat-value.warn{color:var(--warn)}.stat-value.danger{color:var(--danger)}
+.stat-sub{font-size:12px;color:var(--fg3);margin-top:4px}
+.alert-strip{display:flex;align-items:center;gap:10px;padding:12px 16px;border-radius:10px;font-size:13px;font-weight:500;margin-bottom:8px}
+.alert-strip.danger{background:var(--danger-bg);color:var(--danger);border:1px solid color-mix(in srgb,var(--danger) 30%,transparent)}
+.alert-strip.warn{background:var(--warn-bg);color:var(--warn);border:1px solid color-mix(in srgb,var(--warn) 30%,transparent)}
+.alert-strip.ok{background:var(--ok-bg);color:var(--ok);border:1px solid color-mix(in srgb,var(--ok) 20%,transparent)}
+.team-table{width:100%;border-collapse:collapse;min-width:0}
+.team-table th{text-align:left;font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--fg3);padding:10px 12px;border-bottom:1px solid var(--border)}
+.team-table td{padding:12px;font-size:14px;border-bottom:1px solid var(--border);vertical-align:middle}
+.team-table tr:last-child td{border-bottom:none}
+.team-table tr:hover td{background:var(--surface2)}
+.fatigue-badge{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border-radius:8px;font-weight:700;font-size:13px;color:#fff;font-variant-numeric:tabular-nums}
+.name-cell{font-weight:600}
+.time-cell{font-size:12px;color:var(--fg3)}
+.filter-bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.filter-chip{padding:6px 14px;border-radius:20px;border:1.5px solid var(--border);background:var(--surface);color:var(--fg2);font-size:13px;font-weight:500;cursor:pointer;transition:all .15s}
+.filter-chip.active{background:var(--accent);border-color:var(--accent);color:#fff}
+.login-wrap{max-width:400px;margin:60px auto}
+.role-tabs{display:flex;gap:0;border:1.5px solid var(--border);border-radius:10px;overflow:hidden;margin-bottom:20px}
+.role-tab{flex:1;padding:10px;background:var(--surface2);color:var(--fg2);font-size:13px;font-weight:600;text-align:center;cursor:pointer;border:none;transition:all .15s}
+.role-tab.active{background:var(--accent);color:#fff}
+.empty-state{text-align:center;padding:48px 24px;color:var(--fg3)}
+.empty-state .icon{font-size:40px;margin-bottom:12px}
+.tab-bar{display:flex;gap:4px;border-bottom:1.5px solid var(--border);margin-bottom:20px}
+.tab-btn{padding:10px 16px;font-size:13px;font-weight:600;color:var(--fg3);background:transparent;border:none;border-bottom:2px solid transparent;margin-bottom:-1.5px;transition:color .15s,border-color .15s;cursor:pointer}
+.tab-btn.active{color:var(--accent);border-bottom-color:var(--accent)}
+.tab-pane{display:none}
+.tab-pane.visible{display:block}
+.history-item{display:flex;align-items:flex-start;gap:14px;padding:14px 0;border-bottom:1px solid var(--border)}
+.history-item:last-child{border-bottom:none}
+.history-meta{flex:1;min-width:0}
+.history-name{font-weight:600;font-size:14px}
+.history-time{font-size:12px;color:var(--fg3);margin-top:2px}
+.history-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.htag{font-size:11px;font-weight:600;padding:3px 8px;border-radius:20px}
+.htag.fatigue{background:var(--warn-bg);color:var(--warn)}
+.htag.sleep{background:var(--accent-bg);color:var(--accent)}
+.htag.injury{background:var(--danger-bg);color:var(--danger)}
+.htag.note,.htag.duration{background:var(--surface2);color:var(--fg2)}
+.htag.training{background:var(--accent-bg);color:var(--accent)}
+.status-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;margin-top:5px}
+.status-dot.ok{background:var(--ok)}.status-dot.warn{background:var(--warn)}.status-dot.danger{background:var(--danger)}
+.loading{text-align:center;padding:32px;color:var(--fg3);font-size:14px}
+.type-btn{padding:8px 16px;border-radius:20px;border:1.5px solid var(--border);background:var(--surface2);color:var(--fg2);font-size:13px;font-weight:500;transition:all .15s}
+.type-btn:hover{border-color:var(--accent-dim)}
+.type-btn.selected{background:var(--accent-bg);border-color:var(--accent);color:var(--accent);font-weight:600}
+.training-type-tag{display:inline-flex;align-items:center;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:600;background:var(--accent-bg);color:var(--accent);white-space:nowrap}
+.delete-btn{padding:4px 10px;border-radius:6px;font-size:11px;font-weight:600;background:var(--danger-bg);color:var(--danger);border:1px solid color-mix(in srgb,var(--danger) 30%,transparent);transition:all .15s;cursor:pointer}
+.delete-btn:hover{background:var(--danger);color:#fff}
+.admin-badge{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:20px;background:color-mix(in srgb,var(--accent) 15%,transparent);color:var(--accent);font-size:11px;font-weight:700;letter-spacing:.05em}
+.trend-athlete-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:18px 20px;margin-bottom:12px}
+.trend-athlete-name{font-weight:700;font-size:15px;margin-bottom:14px;display:flex;align-items:center;gap:8px}
+.trend-chart-wrap{position:relative;width:100%;overflow-x:auto}
+.trend-svg{display:block;width:100%;min-width:260px}
+.trend-legend{display:flex;gap:16px;margin-top:10px;font-size:12px;flex-wrap:wrap}
+.legend-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px}
+@media(max-width:600px){.header-nav .nav-btn{padding:6px 10px;font-size:12px}.stats-grid{grid-template-columns:repeat(2,1fr)}.team-table th:nth-child(7),.team-table td:nth-child(7){display:none}}
+</style>
+</head>
+<body>
+
+<header class="app-header">
+  <div class="header-inner">
+    <div class="logo">
+      <div class="logo-icon">💪</div>
+      <div>
+        <div>疲勞管理系統</div>
+        <div class="logo-sub">COACH RITTER · ATHLETE FATIGUE MONITOR</div>
+      </div>
+    </div>
+    <nav class="header-nav">
+      <button class="nav-btn active" data-page="checkin">填報</button>
+      <button class="nav-btn" data-page="coach">教練端</button>
+    </nav>
+  </div>
+</header>
+
+<div id="app">
+
+<!-- PAGE 1: 選手填報 -->
+<div class="page visible" id="page-checkin">
+  <div class="success-screen" id="success-screen">
+    <div style="font-size:56px;margin-bottom:16px;">✅</div>
+    <div style="font-size:20px;font-weight:700;margin-bottom:8px;">回饋已送出！</div>
+    <div style="color:var(--fg2);font-size:14px;" id="success-msg">謝謝你的回饋，教練會看到你的狀態。</div>
+    <br>
+    <button class="submit-btn" style="max-width:220px;margin:16px auto 0;" id="fill-again-btn">再次填寫</button>
+  </div>
+  <form id="checkin-form">
+    <div class="card" style="margin-top:20px;">
+      <div class="card-title">👤 選手基本資料</div>
+      <div class="form-group">
+        <label class="form-label">隊伍 <span class="required">*</span></label>
+        <select class="form-select" id="f-team-select">
+          <option value="">── 請選擇隊伍 ──</option>
+          <optgroup label="學校隊伍">
+            <option value="至正國中男子籃球">至正國中男子籃球</option>
+            <option value="楊梅高中品勢">楊梅高中品勢</option>
+            <option value="三民國中桌球">三民國中桌球</option>
+            <option value="北門高中田徑">北門高中田徑</option>
+            <option value="安定國中網球">安定國中網球</option>
+          </optgroup>
+          <optgroup label="個人方案">
+            <option value="個人方案合作選手">個人方案合作選手</option>
+          </optgroup>
+          <option value="__other__">✏️ 其他（手動輸入）</option>
+        </select>
+        <input class="form-input" type="text" id="f-team" placeholder="輸入隊伍名稱" maxlength="30" style="margin-top:8px;display:none;">
+      </div>
+      <div class="form-group" style="margin-bottom:0">
+        <label class="form-label">姓名 <span class="required">*</span></label>
+        <select class="form-select" id="f-name-select">
+          <option value="">── 請選擇姓名 ──</option>
+          <option value="__other__">✏️ 手動輸入姓名</option>
+        </select>
+        <input class="form-input" type="text" id="f-name" placeholder="輸入你的姓名" maxlength="20" style="margin-top:8px;display:none;">
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">📊 本次訓練狀況</div>
+      <div class="form-group">
+        <label class="form-label">訓練類型 <span class="required">*</span></label>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;" id="training-type-wrap">
+          <button type="button" class="type-btn" data-type="體能訓練">⚡ 體能訓練</button>
+          <button type="button" class="type-btn" data-type="技術訓練">🎯 技術訓練</button>
+          <button type="button" class="type-btn" data-type="肌力訓練">💪 肌力訓練</button>
+          <button type="button" class="type-btn" data-type="恢復訓練">🧘 恢復訓練</button>
+          <button type="button" class="type-btn" data-type="__other__">✏️ 其他</button>
+        </div>
+        <input class="form-input" type="text" id="f-training-type-other" placeholder="請輸入訓練類型" maxlength="20" style="margin-top:10px;display:none;">
+      </div>
+      <div class="form-group">
+        <label class="form-label">本次訓練時長（分鐘）<span class="required">*</span></label>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <input class="form-input" type="number" id="f-duration" placeholder="例：90" min="1" max="999" style="max-width:160px;">
+          <span style="font-size:13px;color:var(--fg3);">分鐘</span>
+        </div>
+      </div>
+      <div class="form-group" style="margin-bottom:0">
+        <label class="form-label">訓練量完成率 <span class="required">*</span></label>
+        <p style="font-size:12px;color:var(--fg3);margin-bottom:10px;">本次計畫的訓練量你完成了幾成？（1＝完全未執行，10＝完整甚至超額完成）</p>
+        <div class="scale-wrap">
+          <div class="scale-row" id="scale-completion">
+            <button type="button" class="scale-btn" data-v="1">1</button><button type="button" class="scale-btn" data-v="2">2</button><button type="button" class="scale-btn" data-v="3">3</button><button type="button" class="scale-btn" data-v="4">4</button><button type="button" class="scale-btn" data-v="5">5</button><button type="button" class="scale-btn" data-v="6">6</button><button type="button" class="scale-btn" data-v="7">7</button><button type="button" class="scale-btn" data-v="8">8</button><button type="button" class="scale-btn" data-v="9">9</button><button type="button" class="scale-btn" data-v="10">10</button>
+          </div>
+          <div class="scale-labels"><span>完全未執行</span><span>完整 / 超額完成</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">🔥 疲勞感</div>
+      <p style="font-size:13px;color:var(--fg3);margin-bottom:14px;">整體身體疲勞程度，包含肌肉痠痛、體力消耗與精神狀態</p>
+      <div class="form-group" style="margin-bottom:0">
+        <label class="form-label">疲勞程度 <span class="required">*</span></label>
+        <div class="scale-wrap">
+          <div class="scale-row" id="scale-fatigue">
+            <button type="button" class="scale-btn" data-v="1">1</button><button type="button" class="scale-btn" data-v="2">2</button><button type="button" class="scale-btn" data-v="3">3</button><button type="button" class="scale-btn" data-v="4">4</button><button type="button" class="scale-btn" data-v="5">5</button><button type="button" class="scale-btn" data-v="6">6</button><button type="button" class="scale-btn" data-v="7">7</button><button type="button" class="scale-btn" data-v="8">8</button><button type="button" class="scale-btn" data-v="9">9</button><button type="button" class="scale-btn" data-v="10">10</button>
+          </div>
+          <div class="scale-labels"><span>🟢 完全不累</span><span>🔴 極度疲勞</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">😴 睡眠品質</div>
+      <div class="form-group">
+        <label class="form-label">昨晚睡眠品質 <span class="required">*</span></label>
+        <div class="scale-wrap">
+          <div class="scale-row" id="scale-sleep">
+            <button type="button" class="scale-btn" data-v="1">1</button><button type="button" class="scale-btn" data-v="2">2</button><button type="button" class="scale-btn" data-v="3">3</button><button type="button" class="scale-btn" data-v="4">4</button><button type="button" class="scale-btn" data-v="5">5</button><button type="button" class="scale-btn" data-v="6">6</button><button type="button" class="scale-btn" data-v="7">7</button><button type="button" class="scale-btn" data-v="8">8</button><button type="button" class="scale-btn" data-v="9">9</button><button type="button" class="scale-btn" data-v="10">10</button>
+          </div>
+          <div class="scale-labels"><span>😫 極差</span><span>😴 極佳</span></div>
+        </div>
+      </div>
+      <div class="form-group" style="margin-bottom:0">
+        <label class="form-label">昨晚睡眠時數（小時）</label>
+        <input class="form-input" type="number" id="f-sleep-hours" placeholder="例：7.5" min="0" max="24" step="0.5" style="max-width:160px;">
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">💪 身體不適部位</div>
+      <p style="font-size:13px;color:var(--fg3);margin-bottom:14px;">選擇有不適或痠痛的部位（可複選，沒有不適可跳過）</p>
+      <div class="body-map" id="body-map">
+        <span class="body-chip" data-part="頸部">頸部</span><span class="body-chip" data-part="肩膀">肩膀</span><span class="body-chip" data-part="上背">上背</span><span class="body-chip" data-part="下背">下背</span><span class="body-chip" data-part="手肘">手肘</span><span class="body-chip" data-part="手腕">手腕</span><span class="body-chip" data-part="髖部">髖部</span><span class="body-chip" data-part="大腿前側">大腿前側</span><span class="body-chip" data-part="大腿後側">大腿後側</span><span class="body-chip" data-part="膝蓋">膝蓋</span><span class="body-chip" data-part="小腿">小腿</span><span class="body-chip" data-part="腳踝">腳踝</span><span class="body-chip" data-part="腳掌">腳掌</span>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">📝 備註</div>
+      <div class="form-group" style="margin-bottom:0">
+        <label class="form-label">額外說明（選填）</label>
+        <textarea class="form-input" id="f-notes" rows="3" placeholder="有任何想告訴教練的事..." style="resize:vertical;"></textarea>
+      </div>
+    </div>
+    <div style="padding:8px 0 0;">
+      <button type="submit" class="submit-btn" id="submit-btn">送出回饋 →</button>
+      <p style="text-align:center;font-size:12px;color:var(--fg3);margin-top:10px;">資料只供教練端查看，請如實填寫</p>
+    </div>
+  </form>
+</div>
+
+<!-- PAGE 2: 教練端 -->
+<div class="page" id="page-coach">
+  <div class="login-wrap" id="coach-login">
+    <div class="card">
+      <div class="card-title" style="justify-content:center;font-size:17px;">🔐 教練端登入</div>
+      <p style="text-align:center;font-size:13px;color:var(--fg3);margin-bottom:20px;">此頁面僅供授權教練查看</p>
+      <div class="role-tabs">
+        <button class="role-tab active" data-role="coach">👨‍💼 教練登入</button>
+        <button class="role-tab" data-role="admin">🛡️ 管理員</button>
+      </div>
+      <div id="login-coach-panel">
+        <div class="form-group">
+          <label class="form-label">選擇隊伍</label>
+          <select class="form-select" id="login-team-select">
+            <option value="">── 請選擇隊伍 ──</option>
+            <optgroup label="學校隊伍">
+              <option value="至正國中男子籃球">至正國中男子籃球</option>
+              <option value="楊梅高中品勢">楊梅高中品勢</option>
+              <option value="三民國中桌球">三民國中桌球</option>
+              <option value="北門高中田徑">北門高中田徑</option>
+              <option value="安定國中網球">安定國中網球</option>
+            </optgroup>
+            <optgroup label="個人方案">
+              <option value="個人方案合作選手">個人方案合作選手</option>
+            </optgroup>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">隊伍密碼</label>
+          <input class="form-input" type="password" id="coach-pw-input" placeholder="輸入隊伍密碼" autocomplete="off">
+        </div>
+        <div id="pw-error-coach" style="color:var(--danger);font-size:13px;margin-bottom:12px;display:none;">密碼錯誤，請再試一次</div>
+        <button class="submit-btn" id="coach-login-btn">進入教練儀表板</button>
+      </div>
+      <div id="login-admin-panel" style="display:none;">
+        <div class="form-group">
+          <label class="form-label">管理員密碼</label>
+          <input class="form-input" type="password" id="admin-pw-input" placeholder="輸入管理員密碼" autocomplete="off">
+        </div>
+        <div id="pw-error-admin" style="color:var(--danger);font-size:13px;margin-bottom:12px;display:none;">密碼錯誤，請再試一次</div>
+        <button class="submit-btn" id="admin-login-btn">進入管理員模式</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="coach-dashboard" style="display:none;">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin:20px 0 16px;flex-wrap:wrap;gap:8px;">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <h2 style="font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:700;">教練儀表板</h2>
+        <span class="admin-badge" id="admin-mode-badge" style="display:none;">🛡️ ADMIN</span>
+        <span style="font-size:13px;color:var(--fg3);" id="team-name-label"></span>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button class="filter-chip active" id="refresh-btn" style="font-size:12px;">🔄 更新</button>
+        <button class="nav-btn" id="coach-logout-btn" style="font-size:12px;color:var(--danger);">登出</button>
+      </div>
+    </div>
+    <div class="stats-grid">
+      <div class="stat-tile"><div class="stat-label">今日填報人數</div><div class="stat-value" id="stat-today">—</div><div class="stat-sub" id="stat-today-sub">載入中...</div></div>
+      <div class="stat-tile"><div class="stat-label">平均疲勞感</div><div class="stat-value" id="stat-fatigue">—</div><div class="stat-sub">1–10分</div></div>
+      <div class="stat-tile"><div class="stat-label">高疲勞警示</div><div class="stat-value danger" id="stat-alerts">—</div><div class="stat-sub">疲勞 ≥ 8</div></div>
+      <div class="stat-tile"><div class="stat-label">平均睡眠品質</div><div class="stat-value" id="stat-sleep">—</div><div class="stat-sub">1–10分</div></div>
+    </div>
+    <div id="alerts-section"></div>
+    <div class="card">
+      <div class="tab-bar">
+        <button class="tab-btn active" data-tab="today">今日狀態</button>
+        <button class="tab-btn" data-tab="trend">趨勢分析</button>
+        <button class="tab-btn" data-tab="history">歷史紀錄</button>
+        <button class="tab-btn" data-tab="admin-delete" id="admin-tab-btn" style="display:none;color:var(--danger);">🛡️ 刪除管理</button>
+      </div>
+      <div class="tab-pane visible" id="tab-today"><div id="today-content"><div class="loading">載入中...</div></div></div>
+      <div class="tab-pane" id="tab-trend"><div id="trend-content"><div class="loading">載入中...</div></div></div>
+      <div class="tab-pane" id="tab-history">
+        <div style="margin-bottom:14px;"><input class="form-input" type="text" id="history-search" placeholder="搜尋姓名或隊伍..." style="max-width:280px;"></div>
+        <div id="history-content"><div class="loading">載入中...</div></div>
+      </div>
+      <div class="tab-pane" id="tab-admin-delete">
+        <div style="margin-bottom:14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+          <input class="form-input" type="text" id="admin-search" placeholder="搜尋姓名..." style="max-width:200px;">
+          <input class="form-input" type="date" id="admin-date-filter" style="max-width:170px;">
+          <button class="filter-chip" id="admin-clear-filter" style="font-size:12px;">清除篩選</button>
+        </div>
+        <div id="admin-content"><div class="loading">載入中...</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+</div>
+
+<!-- Firebase SDK -->
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import { getFirestore, collection, doc, getDocs, addDoc, deleteDoc, query, orderBy, limit } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+
+// ── Firebase config ─────────────────────────────────────
+const firebaseConfig = {
+  apiKey: "AIzaSyBvcM3Q6i9XJgBJmO7jlXkhzOcNYIGB0HE",
+  authDomain: "coach-ritter-fatigue-5267a.firebaseapp.com",
+  projectId: "coach-ritter-fatigue-5267a",
+  storageBucket: "coach-ritter-fatigue-5267a.firebasestorage.app",
+  messagingSenderId: "535118075615",
+  appId: "1:535118075615:web:7ab73d25620b07f9907b6a"
+};
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+
+// ── Auth constants ──────────────────────────────────────
+const ADMIN_PW = 'CoachRitter2025';
+const TEAM_CREDENTIALS = {
+  '至正國中男子籃球': 'ptjjjh168',
+  '楊梅高中品勢': 'cr1985',
+  '三民國中桌球': 'cr1985',
+  '北門高中田徑': 'cr1985',
+  '安定國中網球': 'cr1985',
+  '個人方案合作選手': 'cr1224'
+};
+
+// ── Roster ──────────────────────────────────────────────
+const TEAM_ROSTER = {
+  '至正國中男子籃球': ['林紹譽','廖宜特','鄭語祥','賴奕展','陳禹傑','程翰沅','潘柏恩','曾嘉','張庭豪','林君瑋','王宇鋐','陳奕愷','楊俊宏','賴信宇'],
+  '楊梅高中品勢': [],
+  '三民國中桌球': [],
+  '北門高中田徑': [],
+  '安定國中網球': [],
+  '個人方案合作選手': ['新北磐岩-睿揚','台中拳擊-正軒','永平籃球-柏熏','新北柔術-阿文','高雄桌球-景富','高雄輕艇-Sandra']
+};
+
+// ── State ───────────────────────────────────────────────
+let coachLoggedIn = false;
+let isAdmin = false;
+let activeTeam = null;
+let allRecords = [];
+const scales = { completion: null, fatigue: null, sleep: null };
+const bodyParts = new Set();
+let selectedTrainingType = null;
+
+// ── Helpers ─────────────────────────────────────────────
+function fatigueColor(v) {
+  const colors = ['','#22C55E','#4ADE80','#86EFAC','#FDE047','#FACC15','#FB923C','#F97316','#EF4444','#DC2626','#991B1B'];
+  return colors[Math.min(10, Math.max(1, v))] || '#ccc';
+}
+function esc(s) {
+  if (!s) return '';
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+}
+
+// ── Navigation ──────────────────────────────────────────
+document.querySelectorAll('.nav-btn[data-page]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.nav-btn[data-page]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    document.querySelectorAll('.page').forEach(p => p.classList.remove('visible'));
+    document.getElementById('page-' + btn.dataset.page).classList.add('visible');
+  });
+});
+
+// ── Role tabs ───────────────────────────────────────────
+document.querySelectorAll('.role-tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.role-tab').forEach(t => t.classList.remove('active'));
+    tab.classList.add('active');
+    const r = tab.dataset.role;
+    document.getElementById('login-coach-panel').style.display = r === 'coach' ? 'block' : 'none';
+    document.getElementById('login-admin-panel').style.display = r === 'admin' ? 'block' : 'none';
+    document.getElementById('pw-error-coach').style.display = 'none';
+    document.getElementById('pw-error-admin').style.display = 'none';
+  });
+});
+
+// ── Login ───────────────────────────────────────────────
+document.getElementById('coach-login-btn').addEventListener('click', () => {
+  const team = document.getElementById('login-team-select').value;
+  const pw = document.getElementById('coach-pw-input').value;
+  if (!team) { alert('請先選擇隊伍'); return; }
+  if (TEAM_CREDENTIALS[team] && pw === TEAM_CREDENTIALS[team]) {
+    isAdmin = false; activeTeam = team; enterDashboard();
+  } else {
+    document.getElementById('pw-error-coach').style.display = 'block';
+  }
+});
+document.getElementById('coach-pw-input').addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('coach-login-btn').click(); });
+
+document.getElementById('admin-login-btn').addEventListener('click', () => {
+  const pw = document.getElementById('admin-pw-input').value;
+  if (pw === ADMIN_PW) { isAdmin = true; activeTeam = null; enterDashboard(); }
+  else { document.getElementById('pw-error-admin').style.display = 'block'; }
+});
+document.getElementById('admin-pw-input').addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('admin-login-btn').click(); });
+
+function enterDashboard() {
+  coachLoggedIn = true;
+  document.getElementById('coach-login').style.display = 'none';
+  document.getElementById('coach-dashboard').style.display = 'block';
+  document.getElementById('admin-mode-badge').style.display = isAdmin ? 'inline-flex' : 'none';
+  document.getElementById('admin-tab-btn').style.display = isAdmin ? 'block' : 'none';
+  document.getElementById('team-name-label').textContent = isAdmin ? '（全隊總覽）' : activeTeam;
+  loadDashboard();
+}
+
+document.getElementById('coach-logout-btn').addEventListener('click', () => {
+  coachLoggedIn = false; isAdmin = false; activeTeam = null;
+  document.getElementById('coach-dashboard').style.display = 'none';
+  document.getElementById('coach-login').style.display = 'block';
+  document.getElementById('coach-pw-input').value = '';
+  document.getElementById('admin-pw-input').value = '';
+  switchTab('today');
+});
+
+document.getElementById('refresh-btn').addEventListener('click', loadDashboard);
+
+// ── Tabs ────────────────────────────────────────────────
+function switchTab(name) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('visible', p.id === 'tab-' + name));
+}
+document.querySelectorAll('.tab-btn').forEach(btn => btn.addEventListener('click', () => switchTab(btn.dataset.tab)));
+
+// ── Roster dropdown ─────────────────────────────────────
+function updateRoster() {
+  const teamSel = document.getElementById('f-team-select');
+  const teamInput = document.getElementById('f-team');
+  const nameSel = document.getElementById('f-name-select');
+  const nameInput = document.getElementById('f-name');
+  const team = teamSel.value;
+  if (team === '__other__') { teamInput.style.display = 'block'; } else { teamInput.style.display = 'none'; teamInput.value = ''; }
+  nameSel.innerHTML = '<option value="">── 請選擇姓名 ──</option>';
+  const roster = TEAM_ROSTER[team] || [];
+  roster.forEach(n => { const o = document.createElement('option'); o.value = n; o.textContent = n; nameSel.appendChild(o); });
+  const oth = document.createElement('option'); oth.value = '__other__'; oth.textContent = '✏️ 手動輸入姓名'; nameSel.appendChild(oth);
+  nameSel.style.display = 'block'; nameInput.style.display = 'none'; nameInput.value = '';
+}
+document.getElementById('f-team-select').addEventListener('change', updateRoster);
+document.getElementById('f-name-select').addEventListener('change', () => {
+  const v = document.getElementById('f-name-select').value;
+  const inp = document.getElementById('f-name');
+  if (v === '__other__') { inp.style.display = 'block'; inp.focus(); inp.value = ''; }
+  else { inp.style.display = 'none'; inp.value = v; }
+});
+updateRoster();
+
+// ── Scale buttons ───────────────────────────────────────
+function setupScale(id, key) {
+  document.getElementById(id).querySelectorAll('.scale-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.getElementById(id).querySelectorAll('.scale-btn').forEach(b => b.classList.remove('selected'));
+      btn.classList.add('selected');
+      scales[key] = parseInt(btn.dataset.v);
+    });
+  });
+}
+setupScale('scale-completion', 'completion');
+setupScale('scale-fatigue', 'fatigue');
+setupScale('scale-sleep', 'sleep');
+
+const otherInput = document.getElementById('f-training-type-other');
+document.querySelectorAll('.type-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.type-btn').forEach(b => b.classList.remove('selected'));
+    btn.classList.add('selected');
+    if (btn.dataset.type === '__other__') { otherInput.style.display = 'block'; otherInput.focus(); selectedTrainingType = '__other__'; }
+    else { otherInput.style.display = 'none'; selectedTrainingType = btn.dataset.type; }
+  });
+});
+
+document.querySelectorAll('.body-chip').forEach(chip => {
+  chip.addEventListener('click', () => {
+    chip.classList.toggle('selected');
+    chip.classList.contains('selected') ? bodyParts.add(chip.dataset.part) : bodyParts.delete(chip.dataset.part);
+  });
+});
+
+// ── Submit ──────────────────────────────────────────────
+document.getElementById('checkin-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const teamSel = document.getElementById('f-team-select').value;
+  const team = teamSel && teamSel !== '__other__' ? teamSel : document.getElementById('f-team').value.trim();
+  const nameSel = document.getElementById('f-name-select').value;
+  const name = nameSel && nameSel !== '__other__' ? nameSel : document.getElementById('f-name').value.trim();
+  if (!team) return alert('請選擇或輸入隊伍名稱');
+  if (!name) return alert('請選擇或輸入姓名');
+  if (!selectedTrainingType) return alert('請選擇訓練類型');
+  const trainingTypeValue = selectedTrainingType === '__other__' ? (document.getElementById('f-training-type-other').value.trim() || '其他') : selectedTrainingType;
+  const durationVal = parseInt(document.getElementById('f-duration').value);
+  if (!durationVal || durationVal < 1) return alert('請填寫本次訓練時長');
+  if (!scales.completion) return alert('請選擇訓練量完成率');
+  if (!scales.fatigue) return alert('請選擇疲勞程度');
+  if (!scales.sleep) return alert('請選擇睡眠品質');
+  const btn = document.getElementById('submit-btn');
+  btn.disabled = true; btn.textContent = '送出中...';
+  const record = {
+    name, team, trainingType: trainingTypeValue, duration: durationVal,
+    completion: scales.completion, fatigue: scales.fatigue, sleep: scales.sleep,
+    sleepHours: parseFloat(document.getElementById('f-sleep-hours').value) || null,
+    bodyParts: [...bodyParts], notes: document.getElementById('f-notes').value.trim(), ts: Date.now()
+  };
+  try {
+    await addDoc(collection(db, 'records'), record);
+    document.getElementById('checkin-form').style.display = 'none';
+    document.getElementById('success-screen').classList.add('visible');
+    document.getElementById('success-msg').textContent = scales.fatigue >= 8
+      ? `${trainingTypeValue} ${durationVal}分鐘，疲勞感 ${scales.fatigue}/10，教練會特別留意你的狀態。`
+      : `${trainingTypeValue} ${durationVal}分鐘，疲勞感 ${scales.fatigue}/10，繼續保持！`;
+  } catch (err) {
+    console.error(err); alert('送出失敗：' + err.message);
+    btn.disabled = false; btn.textContent = '送出回饋 →';
+  }
+});
+
+document.getElementById('fill-again-btn').addEventListener('click', () => {
+  document.getElementById('success-screen').classList.remove('visible');
+  document.getElementById('checkin-form').style.display = 'block';
+  document.getElementById('checkin-form').reset();
+  document.querySelectorAll('.scale-btn').forEach(b => b.classList.remove('selected'));
+  document.querySelectorAll('.body-chip').forEach(c => c.classList.remove('selected'));
+  document.querySelectorAll('.type-btn').forEach(b => b.classList.remove('selected'));
+  document.getElementById('f-training-type-other').style.display = 'none';
+  document.getElementById('f-team').style.display = 'none';
+  document.getElementById('f-name').style.display = 'none';
+  document.getElementById('f-name').value = '';
+  updateRoster();
+  bodyParts.clear(); selectedTrainingType = null; scales.completion = scales.fatigue = scales.sleep = null;
+  document.getElementById('submit-btn').disabled = false; document.getElementById('submit-btn').textContent = '送出回饋 →';
+});
+
+// ── Dashboard ───────────────────────────────────────────
+async function loadDashboard() {
+  try {
+    document.getElementById('today-content').innerHTML = '<div class="loading">載入中...</div>';
+    const q = query(collection(db, 'records'), orderBy('ts', 'desc'), limit(500));
+    const snap = await getDocs(q);
+    allRecords = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    renderAll();
+  } catch (e) {
+    console.error(e);
+    document.getElementById('today-content').innerHTML = `<div class="empty-state"><div class="icon">⚠️</div><p>載入失敗：${esc(e.message)}</p></div>`;
+  }
+}
+
+function getVisible() {
+  if (isAdmin) return allRecords;
+  return allRecords.filter(r => r.team === activeTeam);
+}
+
+function renderAll() {
+  renderStats(); renderToday(); renderTrend(); renderHistory();
+  if (isAdmin) renderAdminPanel();
+}
+
+// ── Stats ───────────────────────────────────────────────
+function renderStats() {
+  const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+  const recs = getVisible();
+  const today = recs.filter(r => r.ts >= d0.getTime());
+  document.getElementById('stat-today').textContent = today.length;
+  document.getElementById('stat-today-sub').textContent = `今日 / 共 ${recs.length} 筆`;
+  if (today.length) {
+    const avgF = (today.reduce((s, r) => s + r.fatigue, 0) / today.length).toFixed(1);
+    const avgS = (today.reduce((s, r) => s + r.sleep, 0) / today.length).toFixed(1);
+    const alerts = today.filter(r => r.fatigue >= 8).length;
+    const fEl = document.getElementById('stat-fatigue'); fEl.textContent = avgF; fEl.className = 'stat-value ' + (avgF >= 7 ? 'danger' : avgF >= 5 ? 'warn' : 'ok');
+    const sEl = document.getElementById('stat-sleep'); sEl.textContent = avgS; sEl.className = 'stat-value ' + (avgS < 4 ? 'danger' : avgS < 6 ? 'warn' : 'ok');
+    const aEl = document.getElementById('stat-alerts'); aEl.textContent = alerts; aEl.className = 'stat-value ' + (alerts > 0 ? 'danger' : 'ok');
+  } else {
+    ['stat-fatigue', 'stat-sleep', 'stat-alerts'].forEach(id => { document.getElementById(id).textContent = '—'; document.getElementById(id).className = 'stat-value'; });
+  }
+  const alertSec = document.getElementById('alerts-section'); alertSec.innerHTML = '';
+  const d0t = new Date(); d0t.setHours(0, 0, 0, 0);
+  const hf = getVisible().filter(r => r.ts >= d0t.getTime() && r.fatigue >= 8);
+  const ls = getVisible().filter(r => r.ts >= d0t.getTime() && r.sleep <= 3);
+  if (hf.length) { const s = document.createElement('div'); s.className = 'alert-strip danger'; s.innerHTML = `🚨 <strong>高疲勞警示：</strong>${hf.map(r => esc(r.name)).join('、')} 疲勞感 ≥ 8，建議調整今日訓練強度`; alertSec.appendChild(s); }
+  if (ls.length) { const s = document.createElement('div'); s.className = 'alert-strip warn'; s.innerHTML = `😴 <strong>睡眠不足：</strong>${ls.map(r => esc(r.name)).join('、')} 睡眠品質偏低，注意恢復狀態`; alertSec.appendChild(s); }
+  if (!hf.length && !ls.length && getVisible().filter(r => r.ts >= d0t.getTime()).length > 0) {
+    const s = document.createElement('div'); s.className = 'alert-strip ok'; s.innerHTML = `✅ 今日全隊狀態良好，無高疲勞警示`; alertSec.appendChild(s);
+  }
+}
+
+// ── Today ───────────────────────────────────────────────
+function renderToday() {
+  const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+  const recs = getVisible().filter(r => r.ts >= d0.getTime());
+  const c = document.getElementById('today-content');
+  if (!recs.length) { c.innerHTML = `<div class="empty-state"><div class="icon">📋</div><p>今日還沒有選手填報</p></div>`; return; }
+  const sorted = [...recs].sort((a, b) => b.fatigue - a.fatigue);
+  c.innerHTML = `<div style="overflow-x:auto;"><table class="team-table"><thead><tr><th>選手</th><th>訓練類型</th><th>時長</th><th>完成率</th><th>疲勞感</th><th>睡眠</th><th>不適部位</th><th>填報</th></tr></thead><tbody>${sorted.map(r => {
+    const parts = r.bodyParts && r.bodyParts.length ? r.bodyParts.map(p => esc(p)).join(' · ') : '—';
+    const sc = r.fatigue >= 8 ? 'danger' : r.fatigue >= 6 ? 'warn' : 'ok';
+    return `<tr><td><div style="display:flex;align-items:center;gap:8px;"><div class="status-dot ${sc}"></div><div><div class="name-cell">${esc(r.name)}</div>${isAdmin ? `<div class="time-cell">${esc(r.team || '')}</div>` : ''}</div></div></td><td><span class="training-type-tag">${esc(r.trainingType || '—')}</span></td><td style="font-size:13px;">${r.duration ? r.duration + '分' : '—'}</td><td><span style="font-weight:600;">${r.completion}/10</span></td><td><div class="fatigue-badge" style="background:${fatigueColor(r.fatigue)};">${r.fatigue}</div></td><td><span style="font-weight:600;color:${r.sleep <= 3 ? 'var(--danger)' : r.sleep <= 5 ? 'var(--warn)' : 'var(--ok)'}">${r.sleep}/10</span></td><td style="font-size:12px;color:var(--fg2);">${parts}</td><td class="time-cell">${new Date(r.ts).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' })}</td></tr>`;
+  }).join('')}</tbody></table></div>`;
+}
+
+// ── Trend ───────────────────────────────────────────────
+function renderTrend() {
+  const c = document.getElementById('trend-content');
+  const recs = getVisible();
+  if (!recs.length) { c.innerHTML = `<div class="empty-state"><div class="icon">📈</div><p>尚無資料可顯示趨勢</p></div>`; return; }
+  const daysBack = 14, cutoff = Date.now() - daysBack * 86400000;
+  const recent = recs.filter(r => r.ts >= cutoff);
+  const days = [];
+  for (let i = daysBack - 1; i >= 0; i--) { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - i); days.push(d.getTime()); }
+  const athletes = {};
+  recent.forEach(r => { if (!athletes[r.name]) athletes[r.name] = []; athletes[r.name].push(r); });
+  if (!Object.keys(athletes).length) { c.innerHTML = `<div class="empty-state"><div class="icon">📈</div><p>近 14 天尚無填報資料</p></div>`; return; }
+  let html = `<p style="font-size:12px;color:var(--fg3);margin-bottom:16px;">近 14 天每位選手的疲勞感 <span style="color:#F97316;">●</span> 與睡眠品質 <span style="color:#3B82F6;">●</span> 趨勢（每日最後一筆）</p>`;
+  Object.entries(athletes).forEach(([name, records]) => {
+    const byDay = {};
+    records.forEach(r => { const dk = new Date(r.ts); dk.setHours(0, 0, 0, 0); const k = dk.getTime(); if (!byDay[k] || r.ts > byDay[k].ts) byDay[k] = r; });
+    const fs = days.map(d => byDay[d] ? byDay[d].fatigue : null);
+    const ss = days.map(d => byDay[d] ? byDay[d].sleep : null);
+    const lf = fs.filter(v => v !== null).slice(-1)[0];
+    const ls = ss.filter(v => v !== null).slice(-1)[0];
+    const sc = lf >= 8 ? 'var(--danger)' : lf >= 6 ? 'var(--warn)' : 'var(--ok)';
+    html += `<div class="trend-athlete-card"><div class="trend-athlete-name"><div class="fatigue-badge" style="background:${fatigueColor(lf || 5)};width:28px;height:28px;font-size:12px;">${lf || '—'}</div>${esc(name)}${isAdmin ? `<span style="font-size:12px;font-weight:400;color:var(--fg3);">${esc(records[0]?.team || '')}</span>` : ''}</div>${drawSvg(days, fs, ss)}<div class="trend-legend"><span><span class="legend-dot" style="background:#F97316;"></span>疲勞感</span><span><span class="legend-dot" style="background:#3B82F6;"></span>睡眠品質</span>${lf ? `<span style="margin-left:auto;font-size:12px;color:var(--fg3);">最新：疲勞 <strong style="color:${sc}">${lf}</strong>　睡眠 <strong>${ls || '—'}</strong></span>` : ''}</div></div>`;
+  });
+  c.innerHTML = html;
+}
+
+function drawSvg(days, fs, ss) {
+  const W = 520, H = 110, PL = 28, PR = 10, PT = 10, PB = 28;
+  const cW = W - PL - PR, cH = H - PT - PB;
+  const xS = i => PL + (i / (days.length - 1)) * cW;
+  const yS = v => PT + cH - ((v - 1) / 9) * cH;
+  let grid = '';
+  [2, 4, 6, 8, 10].forEach(v => { const y = yS(v); grid += `<line x1="${PL}" y1="${y}" x2="${W - PR}" y2="${y}" stroke="var(--border)" stroke-width="1" stroke-dasharray="3,3"/><text x="${PL - 4}" y="${y + 4}" font-size="9" fill="var(--fg3)" text-anchor="end">${v}</text>`; });
+  let dates = '';
+  days.forEach((d, i) => { if (i % 2 === 0 || i === days.length - 1) { const dt = new Date(d); dates += `<text x="${xS(i)}" y="${H - 4}" font-size="9" fill="var(--fg3)" text-anchor="middle">${dt.getMonth() + 1}/${dt.getDate()}</text>`; } });
+  function path(series, color) {
+    let d = '', first = true;
+    const pts = series.map((v, i) => v !== null ? { x: xS(i), y: yS(v) } : null);
+    pts.forEach(p => { if (!p) { first = true; return; } d += first ? `M ${p.x} ${p.y}` : `L ${p.x} ${p.y}`; first = false; });
+    const dots = pts.map((p, i) => p ? `<circle cx="${p.x}" cy="${p.y}" r="3.5" fill="${fatigueColor(series[i])}" stroke="${color}" stroke-width="1.5"/>` : '').join('');
+    return `<path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" opacity="0.9"/>${dots}`;
+  }
+  return `<div class="trend-chart-wrap"><svg class="trend-svg" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">${grid}${path(fs, '#F97316')}${path(ss, '#3B82F6')}${dates}</svg></div>`;
+}
+
+// ── History ─────────────────────────────────────────────
+function renderHistory() {
+  const recs = getVisible();
+  const q = (document.getElementById('history-search').value || '').toLowerCase().trim();
+  const filtered = q ? recs.filter(r => r.name.toLowerCase().includes(q) || (r.team || '').toLowerCase().includes(q)) : recs;
+  const c = document.getElementById('history-content');
+  if (!filtered.length) { c.innerHTML = `<div class="empty-state"><div class="icon">📂</div><p>沒有紀錄</p></div>`; return; }
+  c.innerHTML = filtered.slice(0, 60).map(r => {
+    const date = new Date(r.ts).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    const parts = r.bodyParts && r.bodyParts.length ? r.bodyParts.join('、') : '';
+    return `<div class="history-item"><div class="fatigue-badge" style="background:${fatigueColor(r.fatigue)};flex-shrink:0;margin-top:2px;">${r.fatigue}</div><div class="history-meta"><div class="history-name">${esc(r.name)}${isAdmin ? ` <span style="font-weight:400;color:var(--fg3);font-size:13px;">${esc(r.team)}</span>` : ''}</div><div class="history-time">${date}　完成度 ${r.completion}/10</div><div class="history-tags">${r.trainingType ? `<span class="htag training">${esc(r.trainingType)}</span>` : ''}${r.duration ? `<span class="htag duration">⏱ ${r.duration}分鐘</span>` : ''}<span class="htag fatigue">疲勞 ${r.fatigue}</span><span class="htag sleep">睡眠 ${r.sleep}${r.sleepHours ? ' / ' + r.sleepHours + 'h' : ''}</span>${parts ? `<span class="htag injury">${esc(parts)}</span>` : ''}${r.notes ? `<span class="htag note">${esc(r.notes.slice(0, 30))}${r.notes.length > 30 ? '…' : ''}</span>` : ''}</div></div></div>`;
+  }).join('');
+}
+document.getElementById('history-search').addEventListener('input', renderHistory);
+
+// ── Admin delete ─────────────────────────────────────────
+function renderAdminPanel() {
+  if (!isAdmin) return;
+  const nameQ = (document.getElementById('admin-search')?.value || '').toLowerCase().trim();
+  const dateF = document.getElementById('admin-date-filter')?.value || '';
+  let f = allRecords;
+  if (nameQ) f = f.filter(r => r.name.toLowerCase().includes(nameQ));
+  if (dateF) { const [fy, fm, fd] = dateF.split('-').map(Number); f = f.filter(r => { const d = new Date(r.ts); return d.getFullYear() === fy && d.getMonth() + 1 === fm && d.getDate() === fd; }); }
+  const c = document.getElementById('admin-content');
+  if (!f.length) { c.innerHTML = `<div class="empty-state"><div class="icon">📂</div><p>沒有符合條件的紀錄</p></div>`; return; }
+  c.innerHTML = `<p style="font-size:12px;color:var(--fg3);margin-bottom:12px;">共 ${f.length} 筆　刪除後無法復原</p><div style="overflow-x:auto;"><table class="team-table"><thead><tr><th>時間</th><th>選手</th><th>隊伍</th><th>訓練</th><th>疲勞</th><th>睡眠</th><th style="width:60px;"></th></tr></thead><tbody>${f.map(r => {
+    const ds = new Date(r.ts).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+    return `<tr><td class="time-cell">${ds}</td><td class="name-cell">${esc(r.name)}</td><td style="font-size:13px;color:var(--fg2);">${esc(r.team || '')}</td><td><span class="training-type-tag">${esc(r.trainingType || '—')}</span></td><td><div class="fatigue-badge" style="background:${fatigueColor(r.fatigue)};width:28px;height:28px;font-size:12px;">${r.fatigue}</div></td><td style="font-weight:600;color:${r.sleep <= 3 ? 'var(--danger)' : r.sleep <= 5 ? 'var(--warn)' : 'var(--ok)'}">${r.sleep}/10</td><td><button class="delete-btn" data-id="${esc(r.id)}">刪除</button></td></tr>`;
+  }).join('')}</tbody></table></div>`;
+  c.querySelectorAll('.delete-btn').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.id;
+      const rec = allRecords.find(r => r.id === id);
+      const label = rec ? `${rec.name} ${new Date(rec.ts).toLocaleDateString('zh-TW')}` : id;
+      // inline two-step confirm (no confirm() dialog)
+      btn.textContent = '確定刪除?';
+      btn.style.background = 'var(--danger)'; btn.style.color = '#fff';
+      const cancel = document.createElement('button');
+      cancel.className = 'delete-btn'; cancel.textContent = '取消'; cancel.style.marginLeft = '4px';
+      btn.after(cancel);
+      let confirmed = false;
+      await new Promise(res => {
+        btn.onclick = () => { confirmed = true; cancel.remove(); res(); };
+        cancel.onclick = () => { cancel.remove(); btn.textContent = '刪除'; btn.style.background = ''; btn.style.color = ''; btn.disabled = false; btn.onclick = null; res(); };
+      });
+      if (!confirmed) return;
+      btn.disabled = true; btn.textContent = '刪除中...';
+      try {
+        await deleteDoc(doc(db, 'records', id));
+        allRecords = allRecords.filter(r => r.id !== id);
+        renderAll(); renderAdminPanel();
+      } catch (err) {
+        console.error(err); alert('刪除失敗：' + (err.message || err));
+        btn.disabled = false; btn.textContent = '刪除';
+      }
+    });
+  });
+}
+document.getElementById('admin-search')?.addEventListener('input', renderAdminPanel);
+document.getElementById('admin-date-filter')?.addEventListener('input', renderAdminPanel);
+document.getElementById('admin-clear-filter')?.addEventListener('click', () => { document.getElementById('admin-search').value = ''; document.getElementById('admin-date-filter').value = ''; renderAdminPanel(); });
+
+</script>
+</body>
+</html>
