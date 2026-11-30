@@ -342,7 +342,7 @@ input,select,textarea{font-family:inherit}
       <div class="stat-tile"><div class="stat-label">平均睡眠品質</div><div class="stat-value" id="stat-sleep">—</div><div class="stat-sub">1–10分</div></div>
     </div>
     <div id="alerts-section"></div>
-    <div id="csv-export-bar" style="display:none;margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+    <div id="csv-export-bar" style="display:none;margin-bottom:12px;gap:8px;flex-wrap:wrap;align-items:center;">
       <span style="font-size:12px;color:var(--fg3);font-weight:600;">匯出 CSV：</span>
       <button class="filter-chip" id="csv-today-btn" style="font-size:12px;">📥 今日</button>
       <button class="filter-chip" id="csv-week-btn" style="font-size:12px;">📥 本週</button>
@@ -517,7 +517,7 @@ function enterDashboard() {
   document.getElementById('admin-tab-btn').style.display = isAdmin ? 'block' : 'none';
   document.getElementById('roster-tab-btn').style.display = isAdmin ? 'block' : 'none';
   document.getElementById('missing-tab-btn').style.display = 'block';
-  document.getElementById('csv-export-bar').style.display = isAdmin ? 'flex' : 'none';
+  document.getElementById('csv-export-bar').style.display = 'flex';
   document.getElementById('team-name-label').textContent = isAdmin ? '（全隊總覽）' : activeTeam;
   loadDashboard();
 }
@@ -846,7 +846,19 @@ function renderMissing() {
           <span style="font-size:12px;font-weight:500;color:var(--danger);">尚未填報 ${names.length} 人</span>
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;">
-          ${names.map(n => `<span class="missing-pill">❌ <span class="missing-name">${esc(n)}</span></span>`).join('')}
+          ${names.map(n => {
+            const streak = getMissingStreak(n);
+            let pillStyle = '';
+            let badge = '';
+            if (streak >= 3) {
+              pillStyle = 'style="background:var(--danger-bg);border-color:var(--danger);color:var(--danger);"';
+              badge = `<span style="font-size:11px;background:var(--danger);color:#fff;border-radius:10px;padding:1px 6px;margin-left:2px;font-weight:700;">${streak >= 999 ? '從未填' : streak + '天未填'}</span>`;
+            } else if (streak >= 2) {
+              pillStyle = 'style="background:var(--warn-bg);border-color:var(--warn);color:var(--warn);"';
+              badge = `<span style="font-size:11px;background:var(--warn);color:#fff;border-radius:10px;padding:1px 6px;margin-left:2px;font-weight:700;">${streak}天未填</span>`;
+            }
+            return `<span class="missing-pill" ${pillStyle}>❌ <span class="missing-name">${esc(n)}</span>${badge}</span>`;
+          }).join('')}
         </div>
       </div>`;
     }
@@ -1120,35 +1132,7 @@ function getMissingStreak(name) {
   return streak;
 }
 
-// Patch renderMissing to add streak badges
-const _renderMissingOrig = renderMissing;
-function renderMissing() {
-  _renderMissingOrig();
-  // After rendering, patch missing pills with streak info
-  document.querySelectorAll('.missing-pill').forEach(pill => {
-    const nameEl = pill.querySelector('.missing-name');
-    if (!nameEl) return;
-    const name = nameEl.textContent;
-    const streak = getMissingStreak(name);
-    if (streak >= 3) {
-      pill.style.background = 'var(--danger-bg)';
-      pill.style.borderColor = 'var(--danger)';
-      pill.style.color = 'var(--danger)';
-      const badge = document.createElement('span');
-      badge.style.cssText = 'font-size:11px;background:var(--danger);color:#fff;border-radius:10px;padding:1px 6px;margin-left:2px;font-weight:700;';
-      badge.textContent = streak >= 999 ? '從未填' : `${streak}天未填`;
-      pill.appendChild(badge);
-    } else if (streak >= 2) {
-      pill.style.background = 'var(--warn-bg)';
-      pill.style.borderColor = 'var(--warn)';
-      pill.style.color = 'var(--warn)';
-      const badge = document.createElement('span');
-      badge.style.cssText = 'font-size:11px;background:var(--warn);color:#fff;border-radius:10px;padding:1px 6px;margin-left:2px;font-weight:700;';
-      badge.textContent = `${streak}天未填`;
-      pill.appendChild(badge);
-    }
-  });
-}
+// streak badge logic integrated directly into renderMissing above
 
 // ── Athlete profile panel ────────────────────────────────
 function openAthleteProfile(name, team) {
