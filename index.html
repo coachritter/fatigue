@@ -342,6 +342,12 @@ input,select,textarea{font-family:inherit}
       <div class="stat-tile"><div class="stat-label">平均睡眠品質</div><div class="stat-value" id="stat-sleep">—</div><div class="stat-sub">1–10分</div></div>
     </div>
     <div id="alerts-section"></div>
+    <div id="csv-export-bar" style="display:none;margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+      <span style="font-size:12px;color:var(--fg3);font-weight:600;">匯出 CSV：</span>
+      <button class="filter-chip" id="csv-today-btn" style="font-size:12px;">📥 今日</button>
+      <button class="filter-chip" id="csv-week-btn" style="font-size:12px;">📥 本週</button>
+      <button class="filter-chip" id="csv-all-btn" style="font-size:12px;">📥 全部</button>
+    </div>
     <div class="card">
       <div class="tab-bar">
         <button class="tab-btn active" data-tab="today">今日狀態</button>
@@ -350,6 +356,7 @@ input,select,textarea{font-family:inherit}
         <button class="tab-btn" data-tab="missing" id="missing-tab-btn" style="display:none;">📋 缺報名單</button>
         <button class="tab-btn" data-tab="admin-delete" id="admin-tab-btn" style="display:none;color:var(--danger);">🛡️ 刪除管理</button>
         <button class="tab-btn" data-tab="admin-roster" id="roster-tab-btn" style="display:none;">👥 名單管理</button>
+        <button class="tab-btn" data-tab="athlete-profile" id="athlete-profile-tab-btn" style="display:none;">👤 選手詳情</button>
       </div>
       <div class="tab-pane visible" id="tab-today"><div id="today-content"><div class="loading">載入中...</div></div></div>
       <div class="tab-pane" id="tab-trend"><div id="trend-content"><div class="loading">載入中...</div></div></div>
@@ -368,6 +375,9 @@ input,select,textarea{font-family:inherit}
       </div>
       <div class="tab-pane" id="tab-admin-roster">
         <div id="roster-content"></div>
+      </div>
+      <div class="tab-pane" id="tab-athlete-profile">
+        <div id="athlete-profile-content"></div>
       </div>
     </div>
   </div>
@@ -507,6 +517,7 @@ function enterDashboard() {
   document.getElementById('admin-tab-btn').style.display = isAdmin ? 'block' : 'none';
   document.getElementById('roster-tab-btn').style.display = isAdmin ? 'block' : 'none';
   document.getElementById('missing-tab-btn').style.display = 'block';
+  document.getElementById('csv-export-bar').style.display = isAdmin ? 'flex' : 'none';
   document.getElementById('team-name-label').textContent = isAdmin ? '（全隊總覽）' : activeTeam;
   loadDashboard();
 }
@@ -659,6 +670,22 @@ function getVisible() {
 function renderAll() {
   renderStats(); renderToday(); renderTrend(); renderHistory(); renderMissing();
   if (isAdmin) renderAdminPanel();
+  if (coachLoggedIn) addNameClickHandlers();
+}
+
+function addNameClickHandlers() {
+  document.querySelectorAll('#today-content .name-cell, #history-content .history-name').forEach(el => {
+    if (el.dataset.clickable) return;
+    el.dataset.clickable = '1';
+    el.style.cursor = 'pointer';
+    el.style.color = 'var(--accent)';
+    el.style.textDecoration = 'underline dotted';
+    el.addEventListener('click', () => {
+      const name = el.textContent.trim();
+      const rec = allRecords.find(r => r.name === name);
+      if (rec) openAthleteProfile(name, rec.team || '');
+    });
+  });
 }
 
 // ── Stats ───────────────────────────────────────────────
@@ -1030,6 +1057,219 @@ function renderRosterPanel() {
 }
 
 document.getElementById('roster-tab-btn')?.addEventListener('click', renderRosterPanel);
+
+// ── CSV Export ───────────────────────────────────────────
+function exportCSV(range) {
+  const now = new Date();
+  let recs = getVisible();
+  let filename = 'fatigue-all';
+  if (range === 'today') {
+    const d0 = new Date(); d0.setHours(0,0,0,0);
+    recs = recs.filter(r => r.ts >= d0.getTime());
+    filename = `fatigue-${now.toLocaleDateString('zh-TW').replace(/\//g,'-')}`;
+  } else if (range === 'week') {
+    const w0 = new Date(); w0.setDate(w0.getDate() - 6); w0.setHours(0,0,0,0);
+    recs = recs.filter(r => r.ts >= w0.getTime());
+    filename = `fatigue-week-${now.toLocaleDateString('zh-TW').replace(/\//g,'-')}`;
+  }
+  if (!recs.length) { alert('該區間沒有資料'); return; }
+  const headers = ['日期','時間','姓名','隊伍','訓練類型','時長(分)','完成度','疲勞感','睡眠品質','睡眠時數','身體部位','備注'];
+  const rows = recs.map(r => {
+    const d = new Date(r.ts);
+    return [
+      d.toLocaleDateString('zh-TW'),
+      d.toLocaleTimeString('zh-TW', {hour:'2-digit',minute:'2-digit'}),
+      r.name || '',
+      r.team || '',
+      r.trainingType || '',
+      r.duration || '',
+      r.completion || '',
+      r.fatigue || '',
+      r.sleep || '',
+      r.sleepHours || '',
+      (r.bodyParts || []).join('|'),
+      (r.notes || '').replace(/,/g,'，')
+    ].map(v => `"${String(v).replace(/"/g,'""')}"`).join(',');
+  });
+  const bom = '﻿'; // BOM for Excel UTF-8
+  const csv = bom + [headers.join(','), ...rows].join('\r\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename + '.csv'; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+document.getElementById('csv-today-btn')?.addEventListener('click', () => exportCSV('today'));
+document.getElementById('csv-week-btn')?.addEventListener('click', () => exportCSV('week'));
+document.getElementById('csv-all-btn')?.addEventListener('click', () => exportCSV('all'));
+
+// ── Consecutive missing streak ───────────────────────────
+function getMissingStreak(name) {
+  // Returns how many consecutive days (ending today) this person has NOT reported
+  const recs = allRecords.filter(r => r.name === name);
+  if (!recs.length) return 999; // never reported
+  const now = new Date(); now.setHours(0,0,0,0);
+  let streak = 0;
+  for (let i = 0; i < 30; i++) {
+    const dayStart = new Date(now); dayStart.setDate(dayStart.getDate() - i);
+    const dayEnd = new Date(dayStart); dayEnd.setDate(dayEnd.getDate() + 1);
+    const filed = recs.some(r => r.ts >= dayStart.getTime() && r.ts < dayEnd.getTime());
+    if (!filed) streak++;
+    else break;
+  }
+  return streak;
+}
+
+// Patch renderMissing to add streak badges
+const _renderMissingOrig = renderMissing;
+function renderMissing() {
+  _renderMissingOrig();
+  // After rendering, patch missing pills with streak info
+  document.querySelectorAll('.missing-pill').forEach(pill => {
+    const nameEl = pill.querySelector('.missing-name');
+    if (!nameEl) return;
+    const name = nameEl.textContent;
+    const streak = getMissingStreak(name);
+    if (streak >= 3) {
+      pill.style.background = 'var(--danger-bg)';
+      pill.style.borderColor = 'var(--danger)';
+      pill.style.color = 'var(--danger)';
+      const badge = document.createElement('span');
+      badge.style.cssText = 'font-size:11px;background:var(--danger);color:#fff;border-radius:10px;padding:1px 6px;margin-left:2px;font-weight:700;';
+      badge.textContent = streak >= 999 ? '從未填' : `${streak}天未填`;
+      pill.appendChild(badge);
+    } else if (streak >= 2) {
+      pill.style.background = 'var(--warn-bg)';
+      pill.style.borderColor = 'var(--warn)';
+      pill.style.color = 'var(--warn)';
+      const badge = document.createElement('span');
+      badge.style.cssText = 'font-size:11px;background:var(--warn);color:#fff;border-radius:10px;padding:1px 6px;margin-left:2px;font-weight:700;';
+      badge.textContent = `${streak}天未填`;
+      pill.appendChild(badge);
+    }
+  });
+}
+
+// ── Athlete profile panel ────────────────────────────────
+function openAthleteProfile(name, team) {
+  // Switch to athlete profile tab
+  const tabBtn = document.getElementById('athlete-profile-tab-btn');
+  tabBtn.style.display = 'block';
+  tabBtn.textContent = `👤 ${name}`;
+  switchTab('athlete-profile');
+
+  const recs = allRecords.filter(r => r.name === name).sort((a,b) => b.ts - a.ts);
+  const c = document.getElementById('athlete-profile-content');
+  if (!recs.length) {
+    c.innerHTML = `<div class="empty-state"><div class="icon">📂</div><p>${esc(name)} 尚無紀錄</p></div>`;
+    return;
+  }
+
+  // Last 14 days for mini chart
+  const now = new Date(); now.setHours(23,59,59,999);
+  const days = [];
+  for (let i = 13; i >= 0; i--) {
+    const d = new Date(); d.setDate(d.getDate() - i); d.setHours(0,0,0,0);
+    const dEnd = new Date(d); dEnd.setDate(dEnd.getDate()+1);
+    const dayRecs = recs.filter(r => r.ts >= d.getTime() && r.ts < dEnd.getTime());
+    const fatigue = dayRecs.length ? Math.round(dayRecs.reduce((s,r) => s + (r.fatigue||0), 0) / dayRecs.length * 10) / 10 : null;
+    const sleep = dayRecs.length ? Math.round(dayRecs.reduce((s,r) => s + (r.sleep||0), 0) / dayRecs.length * 10) / 10 : null;
+    days.push({ label: `${d.getMonth()+1}/${d.getDate()}`, fatigue, sleep, count: dayRecs.length });
+  }
+
+  // Simple SVG bar chart
+  const W = 560, H = 120, pad = 30, barW = Math.floor((W - pad*2) / days.length) - 2;
+  const maxVal = 10;
+  const toY = v => H - pad - (v / maxVal) * (H - pad*2);
+
+  const fatiguePoints = days.map((d,i) => d.fatigue !== null ? `${pad + i * (barW+2) + barW/2},${toY(d.fatigue)}` : null).filter(Boolean);
+  const sleepPoints = days.map((d,i) => d.sleep !== null ? `${pad + i * (barW+2) + barW/2},${toY(d.sleep)}` : null).filter(Boolean);
+
+  const bars = days.map((d,i) => {
+    const x = pad + i * (barW+2);
+    if (d.fatigue === null) return `<rect x="${x}" y="${toY(1)}" width="${barW}" height="${(H-pad*2)*0.1}" rx="3" fill="var(--border)" opacity="0.5"/>`;
+    const color = d.fatigue >= 8 ? 'var(--danger)' : d.fatigue >= 6 ? 'var(--warn)' : 'var(--ok)';
+    const h = (d.fatigue / maxVal) * (H - pad*2);
+    return `<rect x="${x}" y="${toY(d.fatigue)}" width="${barW}" height="${h}" rx="3" fill="${color}" opacity="0.75"/>
+      <text x="${x + barW/2}" y="${H - pad/2 + 2}" text-anchor="middle" font-size="9" fill="var(--fg3)">${d.label}</text>`;
+  }).join('');
+
+  const makeLine = (pts, color) => pts.length < 2 ? '' :
+    `<polyline points="${pts.join(' ')}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" opacity="0.9"/>` +
+    pts.map(p => `<circle cx="${p.split(',')[0]}" cy="${p.split(',')[1]}" r="3" fill="${color}"/>`).join('');
+
+  const svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="width:100%;max-width:${W}px;height:auto;">
+    <text x="${pad}" y="12" font-size="10" fill="var(--fg3)">10</text>
+    <text x="${pad}" y="${H/2}" font-size="10" fill="var(--fg3)">5</text>
+    <line x1="${pad}" y1="${toY(10)}" x2="${W-pad}" y2="${toY(10)}" stroke="var(--border)" stroke-width="0.5"/>
+    <line x1="${pad}" y1="${toY(5)}" x2="${W-pad}" y2="${toY(5)}" stroke="var(--border)" stroke-width="0.5" stroke-dasharray="4"/>
+    <line x1="${pad}" y1="${toY(8)}" x2="${W-pad}" y2="${toY(8)}" stroke="var(--danger)" stroke-width="0.5" stroke-dasharray="2" opacity="0.4"/>
+    ${bars}
+    ${makeLine(fatiguePoints, 'var(--danger)')}
+    ${makeLine(sleepPoints, 'var(--accent)')}
+  </svg>`;
+
+  // Summary stats
+  const totalRecs = recs.length;
+  const avgFatigue = (recs.reduce((s,r) => s + (r.fatigue||0), 0) / totalRecs).toFixed(1);
+  const avgSleep = (recs.reduce((s,r) => s + (r.sleep||0), 0) / totalRecs).toFixed(1);
+  const highFatigue = recs.filter(r => r.fatigue >= 8).length;
+  const streak = getMissingStreak(name);
+  const streakColor = streak >= 3 ? 'var(--danger)' : streak >= 2 ? 'var(--warn)' : 'var(--ok)';
+  const streakText = streak === 0 ? '今日已填' : streak >= 999 ? '從未填報' : `連續 ${streak} 天未填`;
+
+  const recentHtml = recs.slice(0, 20).map(r => {
+    const d = new Date(r.ts);
+    const dateStr = d.toLocaleDateString('zh-TW', {month:'numeric',day:'numeric'});
+    const timeStr = d.toLocaleTimeString('zh-TW', {hour:'2-digit',minute:'2-digit'});
+    const parts = r.bodyParts && r.bodyParts.length ? r.bodyParts.join('、') : '';
+    return `<div class="history-item">
+      <div class="fatigue-badge" style="background:${fatigueColor(r.fatigue)};flex-shrink:0;margin-top:2px;">${r.fatigue}</div>
+      <div class="history-meta">
+        <div class="history-time">${dateStr} ${timeStr}　完成度 ${r.completion}/10　睡眠 ${r.sleep}${r.sleepHours ? '/'+r.sleepHours+'h' : ''}</div>
+        <div class="history-tags">
+          ${r.trainingType ? `<span class="htag training">${esc(r.trainingType)}</span>` : ''}
+          ${r.duration ? `<span class="htag duration">⏱ ${r.duration}分鐘</span>` : ''}
+          ${parts ? `<span class="htag injury">${esc(parts)}</span>` : ''}
+          ${r.notes ? `<span class="htag note">${esc(r.notes.slice(0,40))}${r.notes.length>40?'…':''}</span>` : ''}
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+
+  c.innerHTML = `
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;flex-wrap:wrap;">
+      <button id="profile-back-btn" style="padding:6px 14px;border-radius:8px;background:var(--surface2);border:1px solid var(--border);color:var(--fg2);font-size:13px;cursor:pointer;">← 返回</button>
+      <div>
+        <div style="font-size:18px;font-weight:700;">${esc(name)}</div>
+        <div style="font-size:13px;color:var(--fg3);">${esc(team)}</div>
+      </div>
+      <span style="margin-left:auto;font-size:12px;font-weight:600;padding:4px 12px;border-radius:20px;background:var(--surface2);color:${streakColor};">${streakText}</span>
+    </div>
+    <div class="stats-grid" style="margin-bottom:20px;">
+      <div class="stat-tile"><div class="stat-label">總填報次數</div><div class="stat-value">${totalRecs}</div></div>
+      <div class="stat-tile"><div class="stat-label">平均疲勞感</div><div class="stat-value ${parseFloat(avgFatigue)>=8?'danger':parseFloat(avgFatigue)>=6?'warn':'ok'}">${avgFatigue}</div></div>
+      <div class="stat-tile"><div class="stat-label">平均睡眠品質</div><div class="stat-value">${avgSleep}</div></div>
+      <div class="stat-tile"><div class="stat-label">高疲勞次數(≥8)</div><div class="stat-value danger">${highFatigue}</div></div>
+    </div>
+    <div class="card" style="margin-bottom:16px;padding:16px;">
+      <div class="card-title" style="margin-bottom:4px;">📊 近 14 天疲勞趨勢
+        <span style="margin-left:auto;font-size:11px;font-weight:400;display:flex;gap:10px;">
+          <span style="color:var(--danger);">━ 疲勞感</span>
+          <span style="color:var(--accent);">━ 睡眠品質</span>
+        </span>
+      </div>
+      ${svg}
+    </div>
+    <div class="card-title" style="margin-bottom:12px;">📋 歷史紀錄（最近 20 筆）</div>
+    ${recentHtml}
+  `;
+
+  document.getElementById('profile-back-btn').addEventListener('click', () => {
+    document.getElementById('athlete-profile-tab-btn').style.display = 'none';
+    switchTab('today');
+  });
+}
 
 // ── PWA install banner ───────────────────────────────────
 (function() {
