@@ -349,6 +349,7 @@ input,select,textarea{font-family:inherit}
         <button class="tab-btn" data-tab="history">歷史紀錄</button>
         <button class="tab-btn" data-tab="missing" id="missing-tab-btn" style="display:none;">📋 缺報名單</button>
         <button class="tab-btn" data-tab="admin-delete" id="admin-tab-btn" style="display:none;color:var(--danger);">🛡️ 刪除管理</button>
+        <button class="tab-btn" data-tab="admin-roster" id="roster-tab-btn" style="display:none;">👥 名單管理</button>
       </div>
       <div class="tab-pane visible" id="tab-today"><div id="today-content"><div class="loading">載入中...</div></div></div>
       <div class="tab-pane" id="tab-trend"><div id="trend-content"><div class="loading">載入中...</div></div></div>
@@ -364,6 +365,9 @@ input,select,textarea{font-family:inherit}
           <button class="filter-chip" id="admin-clear-filter" style="font-size:12px;">清除篩選</button>
         </div>
         <div id="admin-content"><div class="loading">載入中...</div></div>
+      </div>
+      <div class="tab-pane" id="tab-admin-roster">
+        <div id="roster-content"></div>
       </div>
     </div>
   </div>
@@ -414,7 +418,7 @@ const TEAM_CREDENTIALS = {
 };
 
 // ── Roster ──────────────────────────────────────────────
-const TEAM_ROSTER = {
+const TEAM_ROSTER_DEFAULT = {
   '至正國中男子籃球': ['林紹譽','廖宜特','鄭語祥','賴奕展','陳禹傑','程翰沅','潘柏恩','曾嘉','張庭豪','林君瑋','王宇鋐','陳奕愷','楊俊宏','賴信宇'],
   '楊梅高中品勢': [],
   '三民國中桌球': [],
@@ -422,6 +426,16 @@ const TEAM_ROSTER = {
   '安定國中網球': [],
   '個人方案合作選手': ['新北磐岩-睿揚','台中拳擊-正軒','永平籃球-柏熏','新北柔術-阿文','高雄桌球-景富','高雄輕艇-Sandra']
 };
+let TEAM_ROSTER = (() => {
+  try {
+    const saved = localStorage.getItem('cr-roster');
+    if (saved) return JSON.parse(saved);
+  } catch(e) {}
+  return JSON.parse(JSON.stringify(TEAM_ROSTER_DEFAULT));
+})();
+function saveRoster() {
+  try { localStorage.setItem('cr-roster', JSON.stringify(TEAM_ROSTER)); } catch(e) {}
+}
 
 // ── State ───────────────────────────────────────────────
 let coachLoggedIn = false;
@@ -491,6 +505,7 @@ function enterDashboard() {
   document.getElementById('coach-dashboard').style.display = 'block';
   document.getElementById('admin-mode-badge').style.display = isAdmin ? 'inline-flex' : 'none';
   document.getElementById('admin-tab-btn').style.display = isAdmin ? 'block' : 'none';
+  document.getElementById('roster-tab-btn').style.display = isAdmin ? 'block' : 'none';
   document.getElementById('missing-tab-btn').style.display = 'block';
   document.getElementById('team-name-label').textContent = isAdmin ? '（全隊總覽）' : activeTeam;
   loadDashboard();
@@ -866,6 +881,67 @@ function renderAdminPanel() {
 document.getElementById('admin-search')?.addEventListener('input', renderAdminPanel);
 document.getElementById('admin-date-filter')?.addEventListener('input', renderAdminPanel);
 document.getElementById('admin-clear-filter')?.addEventListener('click', () => { document.getElementById('admin-search').value = ''; document.getElementById('admin-date-filter').value = ''; renderAdminPanel(); });
+
+// ── Roster management ────────────────────────────────────
+function renderRosterPanel() {
+  if (!isAdmin) return;
+  const c = document.getElementById('roster-content');
+  if (!c) return;
+  const teams = Object.keys(TEAM_ROSTER);
+  let html = `<div style="margin-bottom:20px;">
+    <div style="font-size:13px;color:var(--fg2);margin-bottom:12px;">在此新增或移除名單成員，變更即時儲存於此裝置。</div>
+  </div>`;
+  teams.forEach(team => {
+    const members = TEAM_ROSTER[team] || [];
+    html += `<div class="card" style="margin-bottom:14px;">
+      <div class="card-title">🏅 ${team}
+        <span style="margin-left:auto;font-size:12px;color:var(--fg3);font-weight:400;">${members.length} 人</span>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;" id="pills-${CSS.escape(team)}">
+        ${members.map((m,i) => `<span style="display:inline-flex;align-items:center;gap:6px;padding:5px 12px;background:var(--surface2);border:1.5px solid var(--border);border-radius:20px;font-size:13px;font-weight:500;">
+          ${m}
+          <button onclick="removeMember(${JSON.stringify(team)},${i})" style="background:none;border:none;color:var(--fg3);font-size:14px;line-height:1;cursor:pointer;padding:0 2px;" title="移除">✕</button>
+        </span>`).join('')}
+        ${members.length === 0 ? '<span style="font-size:13px;color:var(--fg3);">（尚無成員）</span>' : ''}
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <input class="form-input" type="text" id="new-member-${CSS.escape(team)}" placeholder="輸入姓名" style="max-width:200px;padding:8px 12px;font-size:14px;" onkeydown="if(event.key==='Enter')addMember(${JSON.stringify(team)})">
+        <button onclick="addMember(${JSON.stringify(team)})" style="padding:8px 18px;border-radius:10px;background:var(--accent);color:#fff;font-size:13px;font-weight:600;border:none;cursor:pointer;">新增</button>
+      </div>
+    </div>`;
+  });
+  c.innerHTML = html;
+}
+
+window.addMember = function(team) {
+  const input = document.getElementById('new-member-' + CSS.escape(team));
+  if (!input) return;
+  const name = input.value.trim();
+  if (!name) { input.focus(); return; }
+  if (!TEAM_ROSTER[team]) TEAM_ROSTER[team] = [];
+  if (TEAM_ROSTER[team].includes(name)) { alert('該名稱已存在！'); return; }
+  TEAM_ROSTER[team].push(name);
+  saveRoster();
+  input.value = '';
+  renderRosterPanel();
+  // Also refresh name dropdown if on athlete page
+  const teamSel = document.getElementById('team-sel');
+  if (teamSel && teamSel.value === team) teamSel.dispatchEvent(new Event('change'));
+};
+
+window.removeMember = function(team, idx) {
+  if (!TEAM_ROSTER[team]) return;
+  const name = TEAM_ROSTER[team][idx];
+  if (!confirm(`確定移除「${name}」？`)) return;
+  TEAM_ROSTER[team].splice(idx, 1);
+  saveRoster();
+  renderRosterPanel();
+  // Also refresh name dropdown if on athlete page
+  const teamSel = document.getElementById('team-sel');
+  if (teamSel && teamSel.value === team) teamSel.dispatchEvent(new Event('change'));
+};
+
+document.getElementById('roster-tab-btn')?.addEventListener('click', renderRosterPanel);
 
 // ── PWA install banner ───────────────────────────────────
 (function() {
