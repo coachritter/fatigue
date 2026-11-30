@@ -365,9 +365,11 @@ input,select,textarea{font-family:inherit}
         <button class="tab-btn" data-tab="admin-roster" id="roster-tab-btn" style="display:none;">👥 名單管理</button>
         <button class="tab-btn" data-tab="admin-pw" id="pw-tab-btn" style="display:none;">🔑 密碼管理</button>
         <button class="tab-btn" data-tab="athlete-profile" id="athlete-profile-tab-btn" style="display:none;">👤 選手詳情</button>
+        <button class="tab-btn" data-tab="weekly-report" id="weekly-report-tab-btn" style="display:none;">📊 週報</button>
       </div>
       <div class="tab-pane visible" id="tab-today"><div id="today-content"><div class="loading">載入中...</div></div></div>
       <div class="tab-pane" id="tab-trend"><div id="trend-content"><div class="loading">載入中...</div></div></div>
+      <div class="tab-pane" id="tab-weekly-report"><div id="weekly-report-content"><div class="loading">載入中...</div></div></div>
       <div class="tab-pane" id="tab-history">
         <div style="margin-bottom:14px;"><input class="form-input" type="text" id="history-search" placeholder="搜尋姓名或隊伍..." style="max-width:280px;"></div>
         <div id="history-content"><div class="loading">載入中...</div></div>
@@ -658,6 +660,7 @@ function enterDashboard() {
   document.getElementById('roster-tab-btn').style.display = isAdmin ? 'block' : 'none';
   document.getElementById('pw-tab-btn').style.display = isAdmin ? 'block' : 'none';
   document.getElementById('missing-tab-btn').style.display = 'block';
+  document.getElementById('weekly-report-tab-btn').style.display = 'block';
   document.getElementById('csv-export-bar').style.display = 'flex';
   document.getElementById('team-name-label').textContent = isAdmin ? '（全隊總覽）' : activeTeam;
   loadDashboard();
@@ -670,6 +673,7 @@ document.getElementById('coach-logout-btn').addEventListener('click', () => {
   document.getElementById('coach-pw-input').value = '';
   document.getElementById('admin-pw-input').value = '';
   document.getElementById('missing-tab-btn').style.display = 'none';
+  document.getElementById('weekly-report-tab-btn').style.display = 'none';
   switchTab('today');
 });
 
@@ -816,7 +820,7 @@ function getVisible() {
 }
 
 function renderAll() {
-  renderStats(); renderToday(); renderTrend(); renderHistory(); renderMissing();
+  renderStats(); renderToday(); renderTrend(); renderHistory(); renderMissing(); renderWeeklyReport();
   if (isAdmin) renderAdminPanel();
   if (coachLoggedIn) addNameClickHandlers();
 }
@@ -883,14 +887,18 @@ function renderTrend() {
   const c = document.getElementById('trend-content');
   const recs = getVisible();
   if (!recs.length) { c.innerHTML = `<div class="empty-state"><div class="icon">📈</div><p>尚無資料可顯示趨勢</p></div>`; return; }
-  const daysBack = 14, cutoff = Date.now() - daysBack * 86400000;
+  const daysBack = 28, cutoff = Date.now() - daysBack * 86400000;
   const recent = recs.filter(r => r.ts >= cutoff);
   const days = [];
   for (let i = daysBack - 1; i >= 0; i--) { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - i); days.push(d.getTime()); }
+  // 7日/28日全隊平均（用所有可見資料）
+  const avg7 = computeGroupAvg(recs, days, 7);
+  const avg28 = computeGroupAvg(recs, days, 28);
   const athletes = {};
   recent.forEach(r => { if (!athletes[r.name]) athletes[r.name] = []; athletes[r.name].push(r); });
-  if (!Object.keys(athletes).length) { c.innerHTML = `<div class="empty-state"><div class="icon">📈</div><p>近 14 天尚無填報資料</p></div>`; return; }
-  let html = `<p style="font-size:12px;color:var(--fg3);margin-bottom:16px;">近 14 天每位選手的疲勞感 <span style="color:#F97316;">●</span> 與睡眠品質 <span style="color:#3B82F6;">●</span> 趨勢（每日最後一筆）</p>`;
+  if (!Object.keys(athletes).length) { c.innerHTML = `<div class="empty-state"><div class="icon">📈</div><p>近 28 天尚無填報資料</p></div>`; return; }
+  let html = `<p style="font-size:12px;color:var(--fg3);margin-bottom:4px;">近 28 天每位選手的疲勞感 <span style="color:#F97316;">●</span> 與睡眠品質 <span style="color:#3B82F6;">●</span> 趨勢（每日最後一筆）</p>`;
+  html += `<p style="font-size:12px;color:var(--fg3);margin-bottom:16px;">平均線：<span style="color:#A855F7;">━</span> 7日全隊平均　<span style="color:#06B6D4;">━</span> 28日全隊平均（點選手名字可看個人詳情）</p>`;
   Object.entries(athletes).forEach(([name, records]) => {
     const byDay = {};
     records.forEach(r => { const dk = new Date(r.ts); dk.setHours(0, 0, 0, 0); const k = dk.getTime(); if (!byDay[k] || r.ts > byDay[k].ts) byDay[k] = r; });
@@ -899,28 +907,200 @@ function renderTrend() {
     const lf = fs.filter(v => v !== null).slice(-1)[0];
     const ls = ss.filter(v => v !== null).slice(-1)[0];
     const sc = lf >= 8 ? 'var(--danger)' : lf >= 6 ? 'var(--warn)' : 'var(--ok)';
-    html += `<div class="trend-athlete-card"><div class="trend-athlete-name"><div class="fatigue-badge" style="background:${fatigueColor(lf || 5)};width:28px;height:28px;font-size:12px;">${lf || '—'}</div>${esc(name)}${isAdmin ? `<span style="font-size:12px;font-weight:400;color:var(--fg3);">${esc(records[0]?.team || '')}</span>` : ''}</div>${drawSvg(days, fs, ss)}<div class="trend-legend"><span><span class="legend-dot" style="background:#F97316;"></span>疲勞感</span><span><span class="legend-dot" style="background:#3B82F6;"></span>睡眠品質</span>${lf ? `<span style="margin-left:auto;font-size:12px;color:var(--fg3);">最新：疲勞 <strong style="color:${sc}">${lf}</strong>　睡眠 <strong>${ls || '—'}</strong></span>` : ''}</div></div>`;
+    const team = records[0]?.team || '';
+    const nameBtn = coachLoggedIn ? `<button onclick="openAthleteProfile('${esc(name)}','${esc(team)}')" style="font-weight:700;font-size:15px;background:none;border:none;color:var(--accent);cursor:pointer;padding:0;text-decoration:underline dotted;">${esc(name)}</button>` : esc(name);
+    html += `<div class="trend-athlete-card"><div class="trend-athlete-name"><div class="fatigue-badge" style="background:${fatigueColor(lf || 5)};width:28px;height:28px;font-size:12px;">${lf || '—'}</div>${nameBtn}${isAdmin ? `<span style="font-size:12px;font-weight:400;color:var(--fg3);">${esc(team)}</span>` : ''}</div>${drawSvg(days, fs, ss, avg7, avg28)}<div class="trend-legend"><span><span class="legend-dot" style="background:#F97316;"></span>疲勞</span><span><span class="legend-dot" style="background:#3B82F6;"></span>睡眠</span><span><span class="legend-dot" style="background:#A855F7;width:16px;height:3px;border-radius:0;vertical-align:middle;"></span>7日均</span><span><span class="legend-dot" style="background:#06B6D4;width:16px;height:3px;border-radius:0;vertical-align:middle;"></span>28日均</span>${lf ? `<span style="margin-left:auto;font-size:12px;color:var(--fg3);">最新：疲勞 <strong style="color:${sc}">${lf}</strong>　睡眠 <strong>${ls || '—'}</strong></span>` : ''}</div></div>`;
   });
   c.innerHTML = html;
 }
 
-function drawSvg(days, fs, ss) {
-  const W = 520, H = 110, PL = 28, PR = 10, PT = 10, PB = 28;
+// 計算全隊每日平均疲勞（取最近 N 天的滾動平均）
+function computeGroupAvg(recs, days, windowDays) {
+  return days.map((dayTs, i) => {
+    const windowStart = days[Math.max(0, i - windowDays + 1)];
+    const inWindow = recs.filter(r => r.ts >= windowStart && r.ts < dayTs + 86400000);
+    if (!inWindow.length) return null;
+    return inWindow.reduce((s, r) => s + r.fatigue, 0) / inWindow.length;
+  });
+}
+
+function drawSvg(days, fs, ss, avg7, avg28) {
+  const W = 520, H = 120, PL = 28, PR = 10, PT = 10, PB = 28;
   const cW = W - PL - PR, cH = H - PT - PB;
-  const xS = i => PL + (i / (days.length - 1)) * cW;
+  const n = days.length;
+  const xS = i => PL + (i / (n - 1)) * cW;
   const yS = v => PT + cH - ((v - 1) / 9) * cH;
   let grid = '';
   [2, 4, 6, 8, 10].forEach(v => { const y = yS(v); grid += `<line x1="${PL}" y1="${y}" x2="${W - PR}" y2="${y}" stroke="var(--border)" stroke-width="1" stroke-dasharray="3,3"/><text x="${PL - 4}" y="${y + 4}" font-size="9" fill="var(--fg3)" text-anchor="end">${v}</text>`; });
+  // 危險線（8分）
+  const y8 = yS(8);
+  grid += `<line x1="${PL}" y1="${y8}" x2="${W - PR}" y2="${y8}" stroke="var(--danger)" stroke-width="1" stroke-dasharray="6,3" opacity="0.4"/>`;
   let dates = '';
-  days.forEach((d, i) => { if (i % 2 === 0 || i === days.length - 1) { const dt = new Date(d); dates += `<text x="${xS(i)}" y="${H - 4}" font-size="9" fill="var(--fg3)" text-anchor="middle">${dt.getMonth() + 1}/${dt.getDate()}</text>`; } });
-  function path(series, color) {
+  days.forEach((d, i) => { if (i % 7 === 0 || i === n - 1) { const dt = new Date(d); dates += `<text x="${xS(i)}" y="${H - 4}" font-size="9" fill="var(--fg3)" text-anchor="middle">${dt.getMonth() + 1}/${dt.getDate()}</text>`; } });
+  function path(series, color, sw=2, dash='') {
     let d = '', first = true;
     const pts = series.map((v, i) => v !== null ? { x: xS(i), y: yS(v) } : null);
     pts.forEach(p => { if (!p) { first = true; return; } d += first ? `M ${p.x} ${p.y}` : `L ${p.x} ${p.y}`; first = false; });
-    const dots = pts.map((p, i) => p ? `<circle cx="${p.x}" cy="${p.y}" r="3.5" fill="${fatigueColor(series[i])}" stroke="${color}" stroke-width="1.5"/>` : '').join('');
-    return `<path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" opacity="0.9"/>${dots}`;
+    if (!d) return '';
+    return `<path d="${d}" fill="none" stroke="${color}" stroke-width="${sw}" stroke-linejoin="round" stroke-linecap="round" stroke-dasharray="${dash}" opacity="0.9"/>`;
   }
-  return `<div class="trend-chart-wrap"><svg class="trend-svg" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">${grid}${path(fs, '#F97316')}${path(ss, '#3B82F6')}${dates}</svg></div>`;
+  function dots(series, color) {
+    return series.map((v, i) => v !== null ? `<circle cx="${xS(i)}" cy="${yS(v)}" r="3.5" fill="${fatigueColor(v)}" stroke="${color}" stroke-width="1.5"/>` : '').join('');
+  }
+  const avgLines = (avg7 ? path(avg7, '#A855F7', 1.5, '5,3') : '') + (avg28 ? path(avg28, '#06B6D4', 1.5, '8,4') : '');
+  return `<div class="trend-chart-wrap"><svg class="trend-svg" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">${grid}${avgLines}${path(fs,'#F97316')}${dots(fs,'#F97316')}${path(ss,'#3B82F6')}${dots(ss,'#3B82F6')}${dates}</svg></div>`;
+}
+
+// ── 週報 ─────────────────────────────────────────────────
+function renderWeeklyReport() {
+  const c = document.getElementById('weekly-report-content');
+  if (!c) return;
+  const recs = getVisible();
+  if (!recs.length) { c.innerHTML = `<div class="empty-state"><div class="icon">📊</div><p>尚無資料可產生週報</p></div>`; return; }
+
+  // 週次選單（最近 8 週）
+  const weeks = [];
+  const now = new Date(); now.setHours(23, 59, 59, 999);
+  for (let w = 0; w < 8; w++) {
+    const end = new Date(now); end.setDate(end.getDate() - w * 7);
+    const start = new Date(end); start.setDate(start.getDate() - 6); start.setHours(0, 0, 0, 0);
+    weeks.push({ start: start.getTime(), end: end.getTime(), label: `${start.getMonth()+1}/${start.getDate()} – ${end.getMonth()+1}/${end.getDate()}` });
+  }
+
+  // 若還沒有 select，畫 UI
+  const existingSel = document.getElementById('weekly-sel');
+  if (!existingSel) {
+    c.innerHTML = `<div style="display:flex;align-items:center;gap:12px;margin-bottom:20px;flex-wrap:wrap;">
+      <label style="font-size:13px;font-weight:600;color:var(--fg2);">選擇週次</label>
+      <select id="weekly-sel" class="form-select" style="max-width:200px;">
+        ${weeks.map((w, i) => `<option value="${i}">${w.label}</option>`).join('')}
+      </select>
+    </div>
+    <div id="weekly-body"></div>`;
+    document.getElementById('weekly-sel').addEventListener('change', () => drawWeeklyReport(recs, weeks));
+  }
+  drawWeeklyReport(recs, weeks);
+}
+
+function drawWeeklyReport(recs, weeks) {
+  const sel = document.getElementById('weekly-sel');
+  const wi = parseInt(sel?.value || 0);
+  const week = weeks[wi];
+  const wr = recs.filter(r => r.ts >= week.start && r.ts <= week.end);
+  const body = document.getElementById('weekly-body');
+  if (!body) return;
+
+  if (!wr.length) { body.innerHTML = `<div class="empty-state"><div class="icon">📊</div><p>本週（${week.label}）尚無填報資料</p></div>`; return; }
+
+  // 全隊統計
+  const avgF = (wr.reduce((s, r) => s + r.fatigue, 0) / wr.length).toFixed(1);
+  const avgS = (wr.reduce((s, r) => s + r.sleep, 0) / wr.length).toFixed(1);
+  const highRisk = wr.filter(r => r.fatigue >= 8);
+  const uniqueNames = [...new Set(wr.map(r => r.name))];
+
+  // 每日平均
+  const days7 = [];
+  for (let i = 6; i >= 0; i--) { const d = new Date(week.end); d.setDate(d.getDate() - i); d.setHours(0,0,0,0); days7.push(d.getTime()); }
+  const dailyAvgF = days7.map(dt => {
+    const dr = wr.filter(r => { const d = new Date(r.ts); d.setHours(0,0,0,0); return d.getTime() === dt; });
+    return dr.length ? (dr.reduce((s,r)=>s+r.fatigue,0)/dr.length) : null;
+  });
+
+  // 個人排行（疲勞高到低）
+  const perPerson = uniqueNames.map(name => {
+    const pr = wr.filter(r => r.name === name);
+    return { name, team: pr[0]?.team||'', avgF: pr.reduce((s,r)=>s+r.fatigue,0)/pr.length, count: pr.length };
+  }).sort((a, b) => b.avgF - a.avgF);
+
+  const fColor = avgF >= 7 ? 'var(--danger)' : avgF >= 5 ? 'var(--warn)' : 'var(--ok)';
+  const dateLabel = week.label;
+
+  body.innerHTML = `
+  <div id="weekly-report-printable" style="background:var(--surface);border-radius:14px;padding:24px;border:1px solid var(--border);">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:20px;flex-wrap:wrap;gap:8px;">
+      <div>
+        <div style="font-size:18px;font-weight:700;">📊 週報　${dateLabel}</div>
+        <div style="font-size:12px;color:var(--fg3);margin-top:4px;">Coach Ritter · 疲勞管理系統 · 自動產生</div>
+      </div>
+      <button onclick="copyWeeklyReport()" style="padding:8px 16px;border-radius:8px;background:var(--accent);color:#fff;font-size:12px;font-weight:600;border:none;cursor:pointer;">📋 複製內容</button>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-bottom:20px;">
+      <div class="stat-tile"><div class="stat-label">填報總次</div><div class="stat-value">${wr.length}</div><div class="stat-sub">${uniqueNames.length} 位選手</div></div>
+      <div class="stat-tile"><div class="stat-label">平均疲勞感</div><div class="stat-value" style="color:${fColor}">${avgF}</div><div class="stat-sub">1–10 分</div></div>
+      <div class="stat-tile"><div class="stat-label">平均睡眠品質</div><div class="stat-value">${avgS}</div><div class="stat-sub">1–10 分</div></div>
+      <div class="stat-tile"><div class="stat-label">高疲勞次數</div><div class="stat-value" style="color:${highRisk.length?'var(--danger)':'var(--ok)'}">${highRisk.length}</div><div class="stat-sub">疲勞 ≥ 8</div></div>
+    </div>
+
+    <div style="margin-bottom:20px;">
+      <div style="font-weight:700;font-size:13px;margin-bottom:10px;">📅 本週每日平均疲勞</div>
+      ${drawMiniBarChart(days7, dailyAvgF)}
+    </div>
+
+    <div style="margin-bottom:20px;">
+      <div style="font-weight:700;font-size:13px;margin-bottom:10px;">👤 本週選手疲勞排行（由高至低）</div>
+      <div style="display:flex;flex-direction:column;gap:6px;">
+        ${perPerson.map(p => {
+          const pColor = p.avgF >= 8 ? 'var(--danger)' : p.avgF >= 6 ? 'var(--warn)' : 'var(--ok)';
+          const pct = ((p.avgF - 1) / 9 * 100).toFixed(0);
+          return `<div style="display:flex;align-items:center;gap:10px;">
+            <div style="width:90px;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${esc(p.name)}">${esc(p.name)}</div>
+            <div style="flex:1;background:var(--surface2);border-radius:4px;height:10px;min-width:0;">
+              <div style="width:${pct}%;height:100%;border-radius:4px;background:${pColor};transition:width .4s;"></div>
+            </div>
+            <div style="font-size:13px;font-weight:700;color:${pColor};width:32px;text-align:right;">${p.avgF.toFixed(1)}</div>
+            <div style="font-size:11px;color:var(--fg3);width:36px;">${p.count}筆</div>
+          </div>`;
+        }).join('')}
+      </div>
+    </div>
+
+    ${highRisk.length ? `<div class="alert-strip danger" style="flex-direction:column;align-items:flex-start;gap:6px;">
+      <div style="font-weight:700;">⚠️ 本週高疲勞警示（${highRisk.length} 筆）</div>
+      <div style="font-size:12px;line-height:1.8;">${[...new Set(highRisk.map(r=>r.name))].map(n=>`<strong>${esc(n)}</strong>`).join('、')} 本週有疲勞感 ≥ 8 的填報，建議確認訓練負荷。</div>
+    </div>` : `<div class="alert-strip ok">✅ 本週無高疲勞（≥8）警示，整體狀況良好！</div>`}
+  </div>`;
+}
+
+function drawMiniBarChart(days, vals) {
+  const W = 480, H = 60, PL = 0, PB = 18;
+  const n = days.length;
+  const barW = Math.floor((W - PL) / n) - 2;
+  let bars = '', labels = '';
+  vals.forEach((v, i) => {
+    const x = PL + i * ((W - PL) / n);
+    if (v !== null) {
+      const pct = (v - 1) / 9;
+      const bh = Math.max(4, pct * (H - PB));
+      const col = v >= 8 ? '#EF4444' : v >= 6 ? '#F97316' : '#22C55E';
+      bars += `<rect x="${x+1}" y="${H - PB - bh}" width="${barW}" height="${bh}" rx="3" fill="${col}" opacity="0.85"/>`;
+      bars += `<text x="${x+barW/2+1}" y="${H-PB-bh-3}" font-size="9" fill="var(--fg2)" text-anchor="middle">${v.toFixed(1)}</text>`;
+    }
+    const dt = new Date(days[i]);
+    labels += `<text x="${x+barW/2+1}" y="${H-2}" font-size="9" fill="var(--fg3)" text-anchor="middle">${dt.getMonth()+1}/${dt.getDate()}</text>`;
+  });
+  return `<div style="overflow-x:auto;"><svg viewBox="0 0 ${W} ${H}" width="100%" style="min-width:280px;" xmlns="http://www.w3.org/2000/svg">${bars}${labels}</svg></div>`;
+}
+
+function copyWeeklyReport() {
+  const el = document.getElementById('weekly-report-printable');
+  if (!el) return;
+  const lines = [];
+  lines.push(el.querySelector('[style*="font-size:18px"]')?.textContent?.trim() || '週報');
+  lines.push('Coach Ritter · 疲勞管理系統');
+  lines.push('');
+  el.querySelectorAll('.stat-tile').forEach(t => {
+    const label = t.querySelector('.stat-label')?.textContent?.trim();
+    const val = t.querySelector('.stat-value')?.textContent?.trim();
+    if (label && val) lines.push(`${label}：${val}`);
+  });
+  lines.push('');
+  const alert = el.querySelector('.alert-strip');
+  if (alert) lines.push(alert.textContent?.trim());
+  const text = lines.join('\n');
+  navigator.clipboard.writeText(text).catch(() => {});
+  const btn = el.querySelector('button');
+  if (btn) { btn.textContent = '✓ 已複製'; setTimeout(() => { btn.textContent = '📋 複製內容'; }, 2000); }
 }
 
 // ── History ─────────────────────────────────────────────
