@@ -131,6 +131,7 @@ input,select,textarea{font-family:inherit}
 .type-btn{padding:8px 16px;border-radius:20px;border:1.5px solid var(--border);background:var(--surface2);color:var(--fg2);font-size:13px;font-weight:500;transition:all .15s}
 .type-btn:hover{border-color:var(--accent-dim)}
 .type-btn.selected{background:var(--accent-bg);border-color:var(--accent);color:var(--accent);font-weight:600}
+.type-btn-rest.selected{background:var(--surface2);border-color:var(--fg3);color:var(--fg2)}
 .training-type-tag{display:inline-flex;align-items:center;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:600;background:var(--accent-bg);color:var(--accent);white-space:nowrap}
 .delete-btn{padding:4px 10px;border-radius:6px;font-size:11px;font-weight:600;background:var(--danger-bg);color:var(--danger);border:1px solid color-mix(in srgb,var(--danger) 30%,transparent);transition:all .15s;cursor:pointer}
 .delete-btn:hover{background:var(--danger);color:#fff}
@@ -214,17 +215,18 @@ input,select,textarea{font-family:inherit}
           <button type="button" class="type-btn" data-type="肌力訓練">💪 肌力訓練</button>
           <button type="button" class="type-btn" data-type="恢復訓練">🧘 恢復訓練</button>
           <button type="button" class="type-btn" data-type="__other__">✏️ 其他</button>
+          <button type="button" class="type-btn type-btn-rest" data-type="休息日">😴 休息日</button>
         </div>
         <input class="form-input" type="text" id="f-training-type-other" placeholder="請輸入訓練類型" maxlength="20" style="margin-top:10px;display:none;">
       </div>
-      <div class="form-group">
+      <div class="form-group" id="duration-group">
         <label class="form-label">本次訓練時長（分鐘）<span class="required">*</span></label>
         <div style="display:flex;align-items:center;gap:10px;">
           <input class="form-input" type="number" id="f-duration" placeholder="例：90" min="1" max="999" style="max-width:160px;">
           <span style="font-size:13px;color:var(--fg3);">分鐘</span>
         </div>
       </div>
-      <div class="form-group" style="margin-bottom:0">
+      <div class="form-group" id="completion-group" style="margin-bottom:0">
         <label class="form-label">訓練量完成率 <span class="required">*</span></label>
         <p style="font-size:12px;color:var(--fg3);margin-bottom:10px;">本次計畫的訓練量你完成了幾成？（1＝完全未執行，10＝完整甚至超額完成）</p>
         <div class="scale-wrap">
@@ -235,7 +237,7 @@ input,select,textarea{font-family:inherit}
         </div>
       </div>
     </div>
-    <div class="card">
+    <div class="card" id="card-fatigue">
       <div class="card-title">🔥 疲勞感</div>
       <p style="font-size:13px;color:var(--fg3);margin-bottom:14px;">整體身體疲勞程度，包含肌肉痠痛、體力消耗與精神狀態</p>
       <div class="form-group" style="margin-bottom:0">
@@ -264,7 +266,7 @@ input,select,textarea{font-family:inherit}
         <input class="form-input" type="number" id="f-sleep-hours" placeholder="例：7.5" min="0" max="24" step="0.5" style="max-width:160px;">
       </div>
     </div>
-    <div class="card">
+    <div class="card" id="card-body-parts">
       <div class="card-title">💪 身體不適部位</div>
       <p style="font-size:13px;color:var(--fg3);margin-bottom:14px;">選擇有不適或痠痛的部位（可複選，沒有不適可跳過）</p>
       <div class="body-map" id="body-map">
@@ -781,10 +783,18 @@ setupScale('scale-fatigue', 'fatigue');
 setupScale('scale-sleep', 'sleep');
 
 const otherInput = document.getElementById('f-training-type-other');
+
+function setRestMode(isRest) {
+  const ids = ['duration-group', 'completion-group', 'card-fatigue', 'card-body-parts'];
+  ids.forEach(id => { document.getElementById(id).style.display = isRest ? 'none' : ''; });
+}
+
 document.querySelectorAll('.type-btn').forEach(btn => {
   btn.addEventListener('click', () => {
     document.querySelectorAll('.type-btn').forEach(b => b.classList.remove('selected'));
     btn.classList.add('selected');
+    const isRest = btn.dataset.type === '休息日';
+    setRestMode(isRest);
     if (btn.dataset.type === '__other__') { otherInput.style.display = 'block'; otherInput.focus(); selectedTrainingType = '__other__'; }
     else { otherInput.style.display = 'none'; selectedTrainingType = btn.dataset.type; }
   });
@@ -934,18 +944,23 @@ document.getElementById('checkin-form').addEventListener('submit', async e => {
   if (!name) return alert('請選擇或輸入姓名');
   if (!selectedTrainingType) return alert('請選擇訓練類型');
   const trainingTypeValue = selectedTrainingType === '__other__' ? (document.getElementById('f-training-type-other').value.trim() || '其他') : selectedTrainingType;
+  const isRestDay = selectedTrainingType === '休息日';
   const durationVal = parseInt(document.getElementById('f-duration').value);
-  if (!durationVal || durationVal < 1) return alert('請填寫本次訓練時長');
-  if (!scales.completion) return alert('請選擇訓練量完成率');
-  if (!scales.fatigue) return alert('請選擇疲勞程度');
+  if (!isRestDay && (!durationVal || durationVal < 1)) return alert('請填寫本次訓練時長');
+  if (!isRestDay && !scales.completion) return alert('請選擇訓練量完成率');
+  if (!isRestDay && !scales.fatigue) return alert('請選擇疲勞程度');
   if (!scales.sleep) return alert('請選擇睡眠品質');
   const btn = document.getElementById('submit-btn');
   btn.disabled = true; btn.textContent = '送出中...';
   const record = {
-    name, team, trainingType: trainingTypeValue, duration: durationVal,
-    completion: scales.completion, fatigue: scales.fatigue, sleep: scales.sleep,
+    name, team, trainingType: trainingTypeValue, isRestDay,
+    duration: isRestDay ? null : durationVal,
+    completion: isRestDay ? null : scales.completion,
+    fatigue: isRestDay ? null : scales.fatigue,
+    sleep: scales.sleep,
     sleepHours: parseFloat(document.getElementById('f-sleep-hours').value) || null,
-    bodyParts: [...bodyParts], notes: document.getElementById('f-notes').value.trim(), ts: Date.now(),
+    bodyParts: isRestDay ? [] : [...bodyParts],
+    notes: document.getElementById('f-notes').value.trim(), ts: Date.now(),
     weight: parseFloat(document.getElementById('f-weight').value) || null,
     waterIntake: parseInt(document.getElementById('f-water-intake').value) || null,
     waterTarget: parseFloat(document.getElementById('f-weight').value) ? calcWaterTarget() : null
@@ -974,6 +989,7 @@ document.getElementById('fill-again-btn').addEventListener('click', () => {
   document.querySelectorAll('.scale-btn').forEach(b => b.classList.remove('selected'));
   document.querySelectorAll('.body-chip').forEach(c => c.classList.remove('selected'));
   document.querySelectorAll('.type-btn').forEach(b => b.classList.remove('selected'));
+  setRestMode(false);
   document.getElementById('f-training-type-other').style.display = 'none';
   document.getElementById('f-team').style.display = 'none';
   document.getElementById('f-name').style.display = 'none';
@@ -1097,12 +1113,19 @@ function renderTrend() {
     records.forEach(r => { const dk = new Date(r.ts); dk.setHours(0, 0, 0, 0); const k = dk.getTime(); if (!byDay[k] || r.ts > byDay[k].ts) byDay[k] = r; });
     const fs = days.map(d => byDay[d] ? byDay[d].fatigue : null);
     const ss = days.map(d => byDay[d] ? byDay[d].sleep : null);
+    const restDays = days.map(d => byDay[d] ? !!byDay[d].isRestDay : false);
     const lf = fs.filter(v => v !== null).slice(-1)[0];
     const ls = ss.filter(v => v !== null).slice(-1)[0];
+    // 最後一筆若是休息日，疲勞徽章顯示 😴
+    const lastRec = days.map(d => byDay[d]).filter(Boolean).slice(-1)[0];
+    const isLastRest = lastRec?.isRestDay;
     const sc = lf >= 8 ? 'var(--danger)' : lf >= 6 ? 'var(--warn)' : 'var(--ok)';
     const team = records[0]?.team || '';
     const nameBtn = coachLoggedIn ? `<button onclick="openAthleteProfile('${esc(name)}','${esc(team)}')" style="font-weight:700;font-size:15px;background:none;border:none;color:var(--accent);cursor:pointer;padding:0;text-decoration:underline dotted;">${esc(name)}</button>` : esc(name);
-    html += `<div class="trend-athlete-card"><div class="trend-athlete-name"><div class="fatigue-badge" style="background:${fatigueColor(lf || 5)};width:28px;height:28px;font-size:12px;">${lf || '—'}</div>${nameBtn}${isAdmin ? `<span style="font-size:12px;font-weight:400;color:var(--fg3);">${esc(team)}</span>` : ''}</div>${drawSvg(days, fs, ss, avg7, avg28)}<div class="trend-legend"><span><span class="legend-dot" style="background:#F97316;"></span>疲勞</span><span><span class="legend-dot" style="background:#3B82F6;"></span>睡眠</span><span><span class="legend-dot" style="background:#A855F7;width:16px;height:3px;border-radius:0;vertical-align:middle;"></span>7日均</span><span><span class="legend-dot" style="background:#06B6D4;width:16px;height:3px;border-radius:0;vertical-align:middle;"></span>28日均</span>${lf ? `<span style="margin-left:auto;font-size:12px;color:var(--fg3);">最新：疲勞 <strong style="color:${sc}">${lf}</strong>　睡眠 <strong>${ls || '—'}</strong></span>` : ''}</div></div>`;
+    const badge = isLastRest
+      ? `<div class="fatigue-badge" style="background:var(--surface2);border:1.5px solid var(--border);width:28px;height:28px;font-size:14px;">😴</div>`
+      : `<div class="fatigue-badge" style="background:${fatigueColor(lf || 5)};width:28px;height:28px;font-size:12px;">${lf || '—'}</div>`;
+    html += `<div class="trend-athlete-card"><div class="trend-athlete-name">${badge}${nameBtn}${isAdmin ? `<span style="font-size:12px;font-weight:400;color:var(--fg3);">${esc(team)}</span>` : ''}</div>${drawSvg(days, fs, ss, avg7, avg28, restDays)}<div class="trend-legend"><span><span class="legend-dot" style="background:#F97316;"></span>疲勞</span><span><span class="legend-dot" style="background:#3B82F6;"></span>睡眠</span><span><span class="legend-dot" style="background:#A855F7;width:16px;height:3px;border-radius:0;vertical-align:middle;"></span>7日均</span><span><span class="legend-dot" style="background:#06B6D4;width:16px;height:3px;border-radius:0;vertical-align:middle;"></span>28日均</span><span style="font-size:11px;color:var(--fg3);">😴 休息日</span>${lf && !isLastRest ? `<span style="margin-left:auto;font-size:12px;color:var(--fg3);">最新：疲勞 <strong style="color:${sc}">${lf}</strong>　睡眠 <strong>${ls || '—'}</strong></span>` : isLastRest ? `<span style="margin-left:auto;font-size:12px;color:var(--fg3);">昨日休息　睡眠 <strong>${ls || '—'}</strong></span>` : ''}</div></div>`;
   });
   c.innerHTML = html;
 }
@@ -1111,25 +1134,41 @@ function renderTrend() {
 function computeGroupAvg(recs, days, windowDays) {
   return days.map((dayTs, i) => {
     const windowStart = days[Math.max(0, i - windowDays + 1)];
-    const inWindow = recs.filter(r => r.ts >= windowStart && r.ts < dayTs + 86400000);
+    const inWindow = recs.filter(r => r.ts >= windowStart && r.ts < dayTs + 86400000 && !r.isRestDay && r.fatigue != null);
     if (!inWindow.length) return null;
     return inWindow.reduce((s, r) => s + r.fatigue, 0) / inWindow.length;
   });
 }
 
-function drawSvg(days, fs, ss, avg7, avg28) {
+function drawSvg(days, fs, ss, avg7, avg28, restDays) {
   const W = 520, H = 120, PL = 28, PR = 10, PT = 10, PB = 28;
   const cW = W - PL - PR, cH = H - PT - PB;
   const n = days.length;
   const xS = i => PL + (i / (n - 1)) * cW;
   const yS = v => PT + cH - ((v - 1) / 9) * cH;
   let grid = '';
+  // 休息日背景條
+  if (restDays) {
+    restDays.forEach((isRest, i) => {
+      if (!isRest) return;
+      const x = xS(i), bw = cW / (n - 1);
+      grid += `<rect x="${x - bw / 2}" y="${PT}" width="${bw}" height="${cH}" fill="var(--surface2)" opacity="0.7"/>`;
+    });
+  }
   [2, 4, 6, 8, 10].forEach(v => { const y = yS(v); grid += `<line x1="${PL}" y1="${y}" x2="${W - PR}" y2="${y}" stroke="var(--border)" stroke-width="1" stroke-dasharray="3,3"/><text x="${PL - 4}" y="${y + 4}" font-size="9" fill="var(--fg3)" text-anchor="end">${v}</text>`; });
   // 危險線（8分）
   const y8 = yS(8);
   grid += `<line x1="${PL}" y1="${y8}" x2="${W - PR}" y2="${y8}" stroke="var(--danger)" stroke-width="1" stroke-dasharray="6,3" opacity="0.4"/>`;
   let dates = '';
   days.forEach((d, i) => { if (i % 7 === 0 || i === n - 1) { const dt = new Date(d); dates += `<text x="${xS(i)}" y="${H - 4}" font-size="9" fill="var(--fg3)" text-anchor="middle">${dt.getMonth() + 1}/${dt.getDate()}</text>`; } });
+  // 休息日圖示（底部小月亮）
+  let restIcons = '';
+  if (restDays) {
+    restDays.forEach((isRest, i) => {
+      if (!isRest) return;
+      restIcons += `<text x="${xS(i)}" y="${H - 5}" font-size="9" text-anchor="middle" opacity="0.7">😴</text>`;
+    });
+  }
   function path(series, color, sw=2, dash='') {
     let d = '', first = true;
     const pts = series.map((v, i) => v !== null ? { x: xS(i), y: yS(v) } : null);
@@ -1141,7 +1180,7 @@ function drawSvg(days, fs, ss, avg7, avg28) {
     return series.map((v, i) => v !== null ? `<circle cx="${xS(i)}" cy="${yS(v)}" r="3.5" fill="${fatigueColor(v)}" stroke="${color}" stroke-width="1.5"/>` : '').join('');
   }
   const avgLines = (avg7 ? path(avg7, '#A855F7', 1.5, '5,3') : '') + (avg28 ? path(avg28, '#06B6D4', 1.5, '8,4') : '');
-  return `<div class="trend-chart-wrap"><svg class="trend-svg" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">${grid}${avgLines}${path(fs,'#F97316')}${dots(fs,'#F97316')}${path(ss,'#3B82F6')}${dots(ss,'#3B82F6')}${dates}</svg></div>`;
+  return `<div class="trend-chart-wrap"><svg class="trend-svg" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">${grid}${avgLines}${path(fs,'#F97316')}${dots(fs,'#F97316')}${path(ss,'#3B82F6')}${dots(ss,'#3B82F6')}${restIcons}${dates}</svg></div>`;
 }
 
 // ── 週報 ─────────────────────────────────────────────────
