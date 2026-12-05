@@ -792,26 +792,32 @@ document.querySelectorAll('.type-btn').forEach(btn => {
 
 // ── 不適部位 + 左右側 ──────────────────────────────────────────
 let currentBilateralPart = null; // 目前展開副選單的部位名稱
+// 每個 bilateral 部位各自儲存側別：Map<部位名, Set<側別>>
+const bilateralSides = new Map();
 
 function buildBodyPartsSet() {
-  // 重新從 DOM 狀態組合最終 bodyParts
   bodyParts.clear();
   document.querySelectorAll('.body-chip:not(.side-chip)').forEach(chip => {
     if (!chip.classList.contains('selected')) return;
     const part = chip.dataset.part;
-    const bilateral = chip.dataset.bilateral === 'true';
-    if (!bilateral) {
+    if (chip.dataset.bilateral !== 'true') {
       bodyParts.add(part);
     } else {
-      // 收集已選的側別
-      const selectedSides = [...document.querySelectorAll('.side-chip.selected')].map(s => s.dataset.side);
-      if (currentBilateralPart === part && selectedSides.length) {
-        selectedSides.forEach(side => bodyParts.add(`${part}（${side}）`));
+      const sides = bilateralSides.get(part);
+      if (sides && sides.size) {
+        sides.forEach(side => bodyParts.add(`${part}（${side}）`));
       } else {
-        // 沒展開或沒選側別 → 直接用部位名
-        bodyParts.add(part);
+        bodyParts.add(part); // 未選側別 → 直接用部位名
       }
     }
+  });
+}
+
+function syncSideChipsToPanel(part) {
+  // 把 bilateralSides[part] 的狀態反映到 side-chip DOM
+  const saved = bilateralSides.get(part) || new Set();
+  document.querySelectorAll('.side-chip').forEach(c => {
+    c.classList.toggle('selected', saved.has(c.dataset.side));
   });
 }
 
@@ -827,27 +833,21 @@ document.querySelectorAll('.body-chip:not(.side-chip)').forEach(chip => {
       return;
     }
 
-    // bilateral：已選中 → 再按 = 取消選取並收起副選單
+    // 再按已展開的部位 → 取消並收起
     if (chip.classList.contains('selected') && currentBilateralPart === part) {
       chip.classList.remove('selected');
-      document.querySelectorAll('.side-chip').forEach(s => s.classList.remove('selected'));
+      bilateralSides.delete(part);
       panel.style.display = 'none';
       currentBilateralPart = null;
       buildBodyPartsSet();
       return;
     }
 
-    // 切換到此部位：選中並展開副選單
-    document.querySelectorAll('.body-chip:not(.side-chip)').forEach(c => {
-      if (c.dataset.bilateral === 'true' && c !== chip) c.classList.remove('selected');
-    });
+    // 切換到此部位（不清除其他部位的 selected 狀態）
     chip.classList.add('selected');
-    // 清除上一個部位的側別選擇
-    if (currentBilateralPart !== part) {
-      document.querySelectorAll('.side-chip').forEach(s => s.classList.remove('selected'));
-    }
     currentBilateralPart = part;
     document.getElementById('bilateral-label').textContent = `${part}　請選擇側別（可複選）`;
+    syncSideChipsToPanel(part); // 恢復該部位之前的選擇
     panel.style.display = 'block';
     buildBodyPartsSet();
   });
@@ -855,13 +855,20 @@ document.querySelectorAll('.body-chip:not(.side-chip)').forEach(chip => {
 
 document.querySelectorAll('.side-chip').forEach(chip => {
   chip.addEventListener('click', () => {
-    // 雙側 → 清除左右；左右 → 清除雙側
-    if (chip.dataset.side === '雙側') {
-      document.querySelectorAll('.side-chip[data-side="左側"], .side-chip[data-side="右側"]').forEach(s => s.classList.remove('selected'));
+    if (!currentBilateralPart) return;
+    const side = chip.dataset.side;
+    if (!bilateralSides.has(currentBilateralPart)) bilateralSides.set(currentBilateralPart, new Set());
+    const sides = bilateralSides.get(currentBilateralPart);
+    if (side === '雙側') {
+      // 選雙側 → 清除左右
+      sides.clear();
+      sides.add('雙側');
     } else {
-      document.querySelector('.side-chip[data-side="雙側"]').classList.remove('selected');
+      // 選單側 → 清除雙側
+      sides.delete('雙側');
+      if (sides.has(side)) sides.delete(side); else sides.add(side);
     }
-    chip.classList.toggle('selected');
+    syncSideChipsToPanel(currentBilateralPart);
     buildBodyPartsSet();
   });
 });
@@ -976,6 +983,7 @@ document.getElementById('fill-again-btn').addEventListener('click', () => {
   bodyParts.clear(); selectedTrainingType = null; scales.completion = scales.fatigue = scales.sleep = null;
   document.getElementById('bilateral-panel').style.display = 'none';
   currentBilateralPart = null;
+  bilateralSides.clear();
   document.getElementById('f-water-intake').value = '';
   document.getElementById('water-info').style.display = 'none';
   // 保留體重（從 localStorage 重帶）
