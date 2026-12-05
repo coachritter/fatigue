@@ -268,7 +268,63 @@ input,select,textarea{font-family:inherit}
       <div class="card-title">💪 身體不適部位</div>
       <p style="font-size:13px;color:var(--fg3);margin-bottom:14px;">選擇有不適或痠痛的部位（可複選，沒有不適可跳過）</p>
       <div class="body-map" id="body-map">
-        <span class="body-chip" data-part="頸部">頸部</span><span class="body-chip" data-part="肩膀">肩膀</span><span class="body-chip" data-part="上背">上背</span><span class="body-chip" data-part="下背">下背</span><span class="body-chip" data-part="手肘">手肘</span><span class="body-chip" data-part="手腕">手腕</span><span class="body-chip" data-part="髖部">髖部</span><span class="body-chip" data-part="大腿前側">大腿前側</span><span class="body-chip" data-part="大腿後側">大腿後側</span><span class="body-chip" data-part="膝蓋">膝蓋</span><span class="body-chip" data-part="小腿">小腿</span><span class="body-chip" data-part="腳踝">腳踝</span><span class="body-chip" data-part="腳掌">腳掌</span>
+        <!-- 不需要左右區分的部位 -->
+        <span class="body-chip" data-part="頸部" data-bilateral="false">頸部</span>
+        <span class="body-chip" data-part="上背" data-bilateral="false">上背</span>
+        <span class="body-chip" data-part="下背" data-bilateral="false">下背</span>
+        <!-- 有左右側的部位 -->
+        <span class="body-chip" data-part="肩膀" data-bilateral="true">肩膀</span>
+        <span class="body-chip" data-part="手肘" data-bilateral="true">手肘</span>
+        <span class="body-chip" data-part="手腕" data-bilateral="true">手腕</span>
+        <span class="body-chip" data-part="髖部" data-bilateral="true">髖部</span>
+        <span class="body-chip" data-part="大腿前側" data-bilateral="true">大腿前側</span>
+        <span class="body-chip" data-part="大腿後側" data-bilateral="true">大腿後側</span>
+        <span class="body-chip" data-part="膝蓋" data-bilateral="true">膝蓋</span>
+        <span class="body-chip" data-part="小腿" data-bilateral="true">小腿</span>
+        <span class="body-chip" data-part="腳踝" data-bilateral="true">腳踝</span>
+        <span class="body-chip" data-part="腳掌" data-bilateral="true">腳掌</span>
+      </div>
+      <!-- 左右側副選單（動態生成） -->
+      <div id="bilateral-panel" style="display:none;margin-top:12px;padding:12px 14px;background:var(--surface2);border-radius:10px;border:1.5px solid var(--accent);">
+        <div style="font-size:12px;font-weight:600;color:var(--accent);margin-bottom:8px;" id="bilateral-label">請選擇側別（可複選）</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          <span class="body-chip side-chip" data-side="左側">← 左側</span>
+          <span class="body-chip side-chip" data-side="右側">右側 →</span>
+          <span class="body-chip side-chip" data-side="雙側">↔ 雙側</span>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">💧 飲水量</div>
+      <p style="font-size:13px;color:var(--fg3);margin-bottom:14px;">根據體重與訓練強度估算今日建議水量，追蹤補水進度</p>
+      <div class="form-group">
+        <label class="form-label">體重（kg）</label>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <input class="form-input" type="number" id="f-weight" placeholder="例：65" min="30" max="150" step="0.5" style="max-width:160px;">
+          <span style="font-size:12px;color:var(--fg3);">kg　（下次自動帶入）</span>
+        </div>
+      </div>
+      <div class="form-group" style="margin-bottom:12px">
+        <label class="form-label">今日目前已喝（ml）</label>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <input class="form-input" type="number" id="f-water-intake" placeholder="例：1200" min="0" max="6000" step="100" style="max-width:160px;" oninput="updateWaterBar()">
+          <span style="font-size:12px;color:var(--fg3);">ml</span>
+        </div>
+      </div>
+      <!-- 建議量 + 進度條 -->
+      <div id="water-info" style="display:none;padding:12px 14px;background:var(--surface2);border-radius:10px;">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px;">
+          <span style="font-size:12px;font-weight:600;color:var(--fg2);">今日建議總水量</span>
+          <span style="font-family:'Space Grotesk',sans-serif;font-size:18px;font-weight:700;color:var(--accent);" id="water-target-label">— ml</span>
+        </div>
+        <div style="background:var(--border);border-radius:99px;height:10px;overflow:hidden;margin-bottom:8px;">
+          <div id="water-bar" style="height:100%;border-radius:99px;background:var(--accent);transition:width .4s;width:0%"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;font-size:12px;color:var(--fg3);">
+          <span>已補 <strong id="water-intake-label" style="color:var(--fg);">0 ml</strong></span>
+          <span id="water-remain-label">還差 — ml</span>
+        </div>
+        <div id="water-tip" style="margin-top:8px;font-size:12px;color:var(--fg2);line-height:1.5;"></div>
       </div>
     </div>
     <div class="card">
@@ -716,6 +772,7 @@ function setupScale(id, key) {
       document.getElementById(id).querySelectorAll('.scale-btn').forEach(b => b.classList.remove('selected'));
       btn.classList.add('selected');
       scales[key] = parseInt(btn.dataset.v);
+      if (key === 'fatigue') updateWaterBar();
     });
   });
 }
@@ -733,12 +790,131 @@ document.querySelectorAll('.type-btn').forEach(btn => {
   });
 });
 
-document.querySelectorAll('.body-chip').forEach(chip => {
+// ── 不適部位 + 左右側 ──────────────────────────────────────────
+let currentBilateralPart = null; // 目前展開副選單的部位名稱
+
+function buildBodyPartsSet() {
+  // 重新從 DOM 狀態組合最終 bodyParts
+  bodyParts.clear();
+  document.querySelectorAll('.body-chip:not(.side-chip)').forEach(chip => {
+    if (!chip.classList.contains('selected')) return;
+    const part = chip.dataset.part;
+    const bilateral = chip.dataset.bilateral === 'true';
+    if (!bilateral) {
+      bodyParts.add(part);
+    } else {
+      // 收集已選的側別
+      const selectedSides = [...document.querySelectorAll('.side-chip.selected')].map(s => s.dataset.side);
+      if (currentBilateralPart === part && selectedSides.length) {
+        selectedSides.forEach(side => bodyParts.add(`${part}（${side}）`));
+      } else {
+        // 沒展開或沒選側別 → 直接用部位名
+        bodyParts.add(part);
+      }
+    }
+  });
+}
+
+document.querySelectorAll('.body-chip:not(.side-chip)').forEach(chip => {
   chip.addEventListener('click', () => {
-    chip.classList.toggle('selected');
-    chip.classList.contains('selected') ? bodyParts.add(chip.dataset.part) : bodyParts.delete(chip.dataset.part);
+    const isBilateral = chip.dataset.bilateral === 'true';
+    const part = chip.dataset.part;
+    const panel = document.getElementById('bilateral-panel');
+
+    if (!isBilateral) {
+      chip.classList.toggle('selected');
+      buildBodyPartsSet();
+      return;
+    }
+
+    // bilateral：已選中 → 再按 = 取消選取並收起副選單
+    if (chip.classList.contains('selected') && currentBilateralPart === part) {
+      chip.classList.remove('selected');
+      document.querySelectorAll('.side-chip').forEach(s => s.classList.remove('selected'));
+      panel.style.display = 'none';
+      currentBilateralPart = null;
+      buildBodyPartsSet();
+      return;
+    }
+
+    // 切換到此部位：選中並展開副選單
+    document.querySelectorAll('.body-chip:not(.side-chip)').forEach(c => {
+      if (c.dataset.bilateral === 'true' && c !== chip) c.classList.remove('selected');
+    });
+    chip.classList.add('selected');
+    // 清除上一個部位的側別選擇
+    if (currentBilateralPart !== part) {
+      document.querySelectorAll('.side-chip').forEach(s => s.classList.remove('selected'));
+    }
+    currentBilateralPart = part;
+    document.getElementById('bilateral-label').textContent = `${part}　請選擇側別（可複選）`;
+    panel.style.display = 'block';
+    buildBodyPartsSet();
   });
 });
+
+document.querySelectorAll('.side-chip').forEach(chip => {
+  chip.addEventListener('click', () => {
+    // 雙側 → 清除左右；左右 → 清除雙側
+    if (chip.dataset.side === '雙側') {
+      document.querySelectorAll('.side-chip[data-side="左側"], .side-chip[data-side="右側"]').forEach(s => s.classList.remove('selected'));
+    } else {
+      document.querySelector('.side-chip[data-side="雙側"]').classList.remove('selected');
+    }
+    chip.classList.toggle('selected');
+    buildBodyPartsSet();
+  });
+});
+
+// ── 飲水量計算 ──────────────────────────────────────────────────
+function calcWaterTarget() {
+  const weight = parseFloat(document.getElementById('f-weight').value) || 0;
+  if (!weight) return 0;
+  const fatigue = scales.fatigue || 5;
+  const duration = parseInt(document.getElementById('f-duration').value) || 60;
+  // 基礎：體重 × 35ml；訓練時長加乘；高強度（疲勞 ≥7）再 +500ml
+  const base = weight * 35;
+  const trainingBonus = Math.round(duration / 60 * 500); // 每小時 +500ml
+  const intensityBonus = fatigue >= 7 ? 500 : fatigue >= 5 ? 250 : 0;
+  return Math.round((base + trainingBonus + intensityBonus) / 50) * 50; // 四捨五入到 50ml
+}
+
+window.updateWaterBar = function() {
+  const weight = parseFloat(document.getElementById('f-weight').value) || 0;
+  const intake = parseInt(document.getElementById('f-water-intake').value) || 0;
+  const info = document.getElementById('water-info');
+  if (!weight) { info.style.display = 'none'; return; }
+  const target = calcWaterTarget();
+  info.style.display = 'block';
+  document.getElementById('water-target-label').textContent = target + ' ml';
+  const pct = Math.min(100, Math.round(intake / target * 100));
+  document.getElementById('water-bar').style.width = pct + '%';
+  document.getElementById('water-bar').style.background = pct >= 100 ? '#22C55E' : pct >= 60 ? 'var(--accent)' : '#F97316';
+  document.getElementById('water-intake-label').textContent = intake + ' ml';
+  const remain = Math.max(0, target - intake);
+  document.getElementById('water-remain-label').textContent = remain > 0 ? `還差 ${remain} ml` : '✅ 已達標！';
+  const tip = remain > 0
+    ? `訓練後請繼續分次補充，建議每 15–20 分鐘補 150–200 ml，避免一次大量飲水。`
+    : `今日補水充足！持續保持即可。`;
+  document.getElementById('water-tip').textContent = tip;
+};
+
+// 體重改變時也更新
+document.getElementById('f-weight').addEventListener('input', () => {
+  // 儲存體重到 localStorage
+  const w = document.getElementById('f-weight').value;
+  try { if (w) localStorage.setItem('cr-weight', w); } catch(e) {}
+  updateWaterBar();
+});
+
+// 疲勞/時長改變時重算（疲勞由 scale-btn 觸發，duration 由 input 觸發）
+document.getElementById('f-duration').addEventListener('input', updateWaterBar);
+
+// 讀取上次記憶的體重
+try {
+  const savedWeight = localStorage.getItem('cr-weight');
+  if (savedWeight) document.getElementById('f-weight').value = savedWeight;
+} catch(e) {}
 
 // ── Submit ──────────────────────────────────────────────
 document.getElementById('checkin-form').addEventListener('submit', async e => {
@@ -762,7 +938,10 @@ document.getElementById('checkin-form').addEventListener('submit', async e => {
     name, team, trainingType: trainingTypeValue, duration: durationVal,
     completion: scales.completion, fatigue: scales.fatigue, sleep: scales.sleep,
     sleepHours: parseFloat(document.getElementById('f-sleep-hours').value) || null,
-    bodyParts: [...bodyParts], notes: document.getElementById('f-notes').value.trim(), ts: Date.now()
+    bodyParts: [...bodyParts], notes: document.getElementById('f-notes').value.trim(), ts: Date.now(),
+    weight: parseFloat(document.getElementById('f-weight').value) || null,
+    waterIntake: parseInt(document.getElementById('f-water-intake').value) || null,
+    waterTarget: parseFloat(document.getElementById('f-weight').value) ? calcWaterTarget() : null
   };
   try {
     await addDoc(collection(db, 'records'), record);
@@ -795,6 +974,12 @@ document.getElementById('fill-again-btn').addEventListener('click', () => {
   document.getElementById('f-name').value = '';
   updateRoster();
   bodyParts.clear(); selectedTrainingType = null; scales.completion = scales.fatigue = scales.sleep = null;
+  document.getElementById('bilateral-panel').style.display = 'none';
+  currentBilateralPart = null;
+  document.getElementById('f-water-intake').value = '';
+  document.getElementById('water-info').style.display = 'none';
+  // 保留體重（從 localStorage 重帶）
+  try { const w = localStorage.getItem('cr-weight'); if (w) document.getElementById('f-weight').value = w; } catch(e) {}
   document.getElementById('submit-btn').disabled = false; document.getElementById('submit-btn').textContent = '送出回饋 →';
 });
 
